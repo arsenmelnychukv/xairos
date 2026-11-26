@@ -113,21 +113,18 @@ describe('dev user script, PocketBase unreachable', () => {
 });
 
 describe.skipIf(!pbUrl)('dev user script with PocketBase', () => {
-  it('first run creates the user with the env password', async () => {
-    const r = run({ XAIROS_PB_URL: pbUrl!, XAIROS_DEV_PASSWORD: TEST_PW });
+  // One test, not three: the steps share the PocketBase user, so they must run in this order (shuffle-safe).
+  it('creates the user once, then reports it exists and never changes its password', async () => {
+    let r = run({ XAIROS_PB_URL: pbUrl!, XAIROS_DEV_PASSWORD: TEST_PW });
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain(EMAIL);
     expect(await login(TEST_PW)).toBe(200);
-  });
 
-  it('second identical run exits 0 and reports the user exists', () => {
-    const r = run({ XAIROS_PB_URL: pbUrl!, XAIROS_DEV_PASSWORD: TEST_PW });
+    r = run({ XAIROS_PB_URL: pbUrl!, XAIROS_DEV_PASSWORD: TEST_PW });
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toMatch(/already exists/);
-  });
 
-  it('a run with the default password does not change the existing password', async () => {
-    const r = run({ XAIROS_PB_URL: pbUrl! });
+    r = run({ XAIROS_PB_URL: pbUrl! });
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toMatch(/already exists/);
     expect(r.stdout).toMatch(/Using the default dev password 12345678/);

@@ -1,6 +1,6 @@
 /** Habit importers (roadmap N6): one hand-written fixture per format, plus merge by name. */
 import { deflateRawSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { nearestColor, parseCsv, planImport, readHabitFile, unzip } from '../src/lib/import-habits';
 import type { Habit } from '../src/types';
 
@@ -171,6 +171,7 @@ describe('merge by name', () => {
   const PALETTE = ['71,114,250', '225,62,57', '52,178,107'];
   const ex = (o: Partial<Habit>): Habit => ({ id: 'e', name: 'X', color: PALETTE[0]!, checks: {}, order: 3, created: 1, ...o });
   let n = 0;
+  beforeEach(() => { n = 0; }); // ids restart per test, so test order does not matter
   const opts = { now: 99, palette: PALETTE, newId: () => 'new' + n++ };
 
   it('same name (any case) merges checks without replacing; new names become habits', () => {

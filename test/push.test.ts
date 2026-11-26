@@ -188,7 +188,7 @@ describe.skipIf(!pbUrl)('notifier with PocketBase', () => {
   };
 
   it('guards the notifier routes with the shared secret', async () => {
-    for (const secret of ['', 'wrong-secret-wrong-secret', pushEnv.secret.slice(0, -1) + '_']) {
+    for (const secret of ['', 'wrong-secret-wrong-secret', pushEnv.secret.slice(0, -1) + (pushEnv.secret.endsWith('_') ? '-' : '_')]) {
       const r = await fetch(pbUrl + '/api/xairos/internal/changes?since=0', { headers: { 'X-xairos-Secret': secret } });
       expect(r.status).toBe(403);
     }
