@@ -44,7 +44,8 @@ This file covers what is missing before xairos is a complete product, and ideas 
   - End after N times (the field exists, but there's no UI for it).
   - Show the next 5 dates in the picker.
 - **Reminders:**
-  - Custom offsets and absolute reminder times.
+  - ~~Custom offsets.~~ Done (`src/reminders.ts`): any number of minutes, hours or days, up to 5 per task, and whole days keep the clock time across DST.
+  - Absolute reminder times.
   - Location reminders (mobile).
   - Daily digest ("Your day at 8:00").
   - Nag or repeat until acknowledged.

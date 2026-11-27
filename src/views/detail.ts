@@ -11,6 +11,7 @@ import { I } from '../ui/icons';
 import { closePop, menu, popover, promptPop } from '../ui/popover';
 import { del, moveTo, toggleDone } from '../actions';
 import { askNotify } from './reminders';
+import { MAX_REMINDERS, remLabel } from '../reminders';
 import { focusedOn } from './focus';
 import { fmtMins } from '../focus';
 
@@ -34,7 +35,7 @@ export function renderDetail() {
   const PRIO = { 5: 'High', 3: 'Medium', 1: 'Low' } as Record<number, string>;
   const made = new Date(t.created || Date.now());
   const doneN = (t.items || []).filter(i => i.done).length;
-  const remTxt = t.reminders?.length && t.due ? t.reminders.map(m => REM_OPTS.find(o => o[0] === m)?.[1] || m + ' min early').join(', ') + (t.time ? '' : ' (9:00 AM)') : '';
+  const remTxt = t.reminders?.length && t.due ? t.reminders.map(m => remLabel(m)).join(', ') + (t.time ? '' : ' (9:00 AM)') : '';
   pane.innerHTML = `
     <div class="d-top">
       <span class="sp"></span>
@@ -146,7 +147,10 @@ function datePicker(anchor: Element, t: Task) {
     </select></div>
     <div class="fld" id="dp-here" hidden><span class="lab"></span><span class="hint" id="dp-here-t"></span></div>
     <div class="fld" id="dp-lenrow"><span class="lab">Length</span><select id="dp-len">${lengthsFor(t.dur || 30).map(([m, lab]) => `<option value="${m}" ${(t.dur || 30) === m ? 'selected' : ''}>${lab}</option>`).join('')}</select></div>
-    <div class="fld" style="align-items:flex-start"><span class="lab" style="padding-top:3px">Remind</span><div class="opts">${REM_OPTS.map(([m, lab]) => `<label class="opt"><input type="checkbox" value="${m}" data-rem ${rems.has(m) ? 'checked' : ''}>${lab}</label>`).join('')}</div></div>
+    <div class="fld" style="align-items:flex-start"><span class="lab" style="padding-top:3px">Remind</span><div class="opts" id="dp-rems">${[...REM_OPTS.map(o => o[0]), ...[...rems].filter(m => !REM_OPTS.some(o => o[0] === m)).sort((a, b) => a - b)].map(m => `<label class="opt"><input type="checkbox" value="${m}" data-rem ${rems.has(m) ? 'checked' : ''}>${remLabel(m)}</label>`).join('')}</div></div>
+    <div class="fld"><span class="lab"></span><input type="number" min="1" step="1" id="dp-cn" aria-label="Custom reminder amount" placeholder="Custom" style="max-width:84px"><select id="dp-cu" aria-label="Custom reminder unit"><option value="1">min</option><option value="60">hr</option><option value="1440">days</option></select><button type="button" class="btn sec" id="dp-cadd">Add</button></div>
+    <div class="fld"><span class="lab"></span><span class="err" id="dp-cerr" role="alert"></span></div>
+    <div class="fld" id="dp-cmax" hidden><span class="lab"></span><span class="hint" role="status">Up to ${MAX_REMINDERS} reminders. Untick one to add another.</span></div>
     <div class="fld"><span class="lab">Repeat</span><select id="dp-r">
       ${[['none', 'Never'], ['daily', 'Daily'], ['weekdays', 'Weekdays (Mon–Fri)'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly'], ['custom', 'Custom…']].map(([v, lab]) => `<option value="${v}" ${repSel === v ? 'selected' : ''}>${lab}</option>`).join('')}
     </select></div>
@@ -180,6 +184,33 @@ function datePicker(anchor: Element, t: Task) {
     if (byDay.has(d)) { if (byDay.size > 1) byDay.delete(d); } else byDay.add(d);
     b.classList.toggle('on', byDay.has(d));
   });
+  // Custom reminder: stored as minutes like the presets. Over the cap, only adding is blocked.
+  const remBox = $('#dp-rems', p), cn = $<HTMLInputElement>('#dp-cn', p), cadd = $<HTMLButtonElement>('#dp-cadd', p);
+  const remBoxes = () => [...remBox.querySelectorAll<HTMLInputElement>('[data-rem]')];
+  const syncRems = () => {
+    const full = remBoxes().filter(b => b.checked).length >= MAX_REMINDERS;
+    remBoxes().forEach(b => b.disabled = full && !b.checked);
+    cadd.disabled = cn.disabled = $<HTMLSelectElement>('#dp-cu', p).disabled = full;
+    $('#dp-cmax', p).hidden = !full;
+  };
+  remBox.addEventListener('change', syncRems);
+  const addCustom = () => {
+    const m = Math.round(+cn.value * +$<HTMLSelectElement>('#dp-cu', p).value);
+    const err = $('#dp-cerr', p);
+    if (!(m > 0 && m <= 525600)) { err.textContent = 'Enter an amount from 1 minute to 365 days'; cn.focus(); return; }
+    err.textContent = '';
+    let box = remBoxes().find(b => +b.value === m);
+    if (!box) {
+      const lab = document.createElement('label'); lab.className = 'opt';
+      box = document.createElement('input'); box.type = 'checkbox'; box.value = String(m); box.dataset.rem = '';
+      lab.append(box, remLabel(m)); remBox.append(lab);
+    }
+    box.checked = true; cn.value = ''; syncRems(); box.focus();
+  };
+  cadd.onclick = addCustom;
+  cn.oninput = () => { $('#dp-cerr', p).textContent = ''; };
+  cn.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } };
+  syncRems();
   // dueOverride: undefined = use the inputs, null = clear the date.
   const apply = (dueOverride?: string | null) => {
     let due = dueOverride !== undefined ? dueOverride : (val('#dp-d') || null);

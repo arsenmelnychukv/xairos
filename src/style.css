@@ -230,8 +230,13 @@ svg{display:block}
 .pop .fld .lab{width:52px;flex:none;color:var(--text-3);font-size:12.5px}
 .pop .fld input:not([type=checkbox]),.pop .fld select{flex:1;min-width:0;border:1px solid var(--line-c);border-radius:var(--radius-sm);padding:6px 8px;background:var(--ground);outline:0;transition:border-color var(--dur-1) var(--ease-out)}
 .pop .fld input:focus,.pop .fld select:focus{border-color:var(--accent-line)}
+.pop .fld input:focus-visible,.pop .fld select:focus-visible,.pop .fld .btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* Checkboxes dim through their .opt row, so they are left out here to avoid dimming twice. */
+.pop .fld input:not([type=checkbox]):disabled,.pop .fld select:disabled,.pop .fld .btn:disabled,.pop .opt:has(:disabled){opacity:.5;cursor:default}
+.pop .fld .hint,.pop .fld .err{margin:0}
 .pop .opts{display:flex;flex-direction:column;gap:2px;flex:1}
 .pop .opt{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:2px 0}
+.pop .fld .btn{flex:none}
 .pop .days{display:flex;gap:4px;flex:1}
 .pop .days button{width:26px;height:26px;border-radius:var(--radius-sm);font-size:12px;background:var(--ground);color:var(--text-2)}
 .pop .days button.on{background:var(--accent);color:var(--on-accent)}
@@ -626,6 +631,7 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
   .f-task input{padding:0;height:44px}
   .pop .fld input:not([type=checkbox]){height:44px}
   /* Fields the line above missed: due popover selects, tags prompt (also in .tok-row, a popover too), share dialog input and select. Font stays 16px. */
+  .pop .fld .btn{height:44px}
   .pop .fld select,.pop .dlg-input,.invite input,.invite select{height:44px}
   /* Share row is now 44px tall; centring keeps the drawn 32px Invite button, and its hit area, inside it. */
   .invite{align-items:center}
