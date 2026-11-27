@@ -602,6 +602,17 @@ button.hm-c{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none
 .search-box input{flex:1;border:0;outline:0;background:none}
 .search-box svg{width:16px;height:16px;color:var(--text-3)}
 .search-res{display:grid;gap:6px}
+.f-row{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.f-row>*{flex:none}
+.fchip{display:inline-flex;align-items:stretch;height:30px;border-radius:var(--radius-pill);background:color-mix(in oklab,var(--accent) 13%,transparent);outline:1px solid var(--accent-line);outline-offset:-1px;color:var(--text);font-size:13px}
+.fchip-l{display:inline-flex;align-items:center;padding:0 2px 0 12px;border-radius:var(--radius-pill) 0 0 var(--radius-pill);white-space:nowrap}
+.fchip-x{display:grid;place-items:center;width:28px;border-radius:0 var(--radius-pill) var(--radius-pill) 0;color:var(--text-2);transition:color var(--dur-1) var(--ease-out)}
+.fchip-x svg,.fchip-add svg{width:14px;height:14px}
+.fchip-x:hover{color:var(--text)}
+.fchip-add,.fchip-clear{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:var(--radius-pill);border:1px dashed var(--line-field);color:var(--text-2);font-size:13px;white-space:nowrap;transition:color var(--dur-1) var(--ease-out)}
+.fchip-clear{border-color:transparent}
+.fchip-add:hover,.fchip-clear:hover{color:var(--text)}
+.fchip button:focus-visible,.fchip-add:focus-visible,.fchip-clear:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inherit;border-radius:2px}
 
 /* ===== auth ===== */
@@ -674,6 +685,11 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
   .quad .list,.rows{grid-template-columns:minmax(0,1fr)}
   /* Phone tap targets: 44px (decision 3). */
   .side .nav-item,.qa,.quad .qa,.search-box,.pop .mi{height:44px}
+  /* Filter chips: one row that scrolls sideways, 44px targets. */
+  .f-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}
+  .f-row::-webkit-scrollbar{display:none}
+  .fchip,.fchip-add,.fchip-clear{height:44px}
+  .fchip-x{width:44px}
   .pal-row,.pal-in{min-height:44px}
   /* Tab bar: drawn 38px box stays; an invisible 44px hit area (rail is 52px tall, so 3px up and down). */
   .rail-btn::after{content:"";position:absolute;inset:-3px}

@@ -17,7 +17,7 @@ export interface QuickParse {
 const WD: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
 const wdOf = (w: string): number => WD[w.toLowerCase().slice(0, 3)]!;
 const WDRE = '(?:sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?)';
-const PRI: Record<string, number> = { high: 5, '3': 5, med: 3, medium: 3, '2': 3, low: 1, '1': 1, none: 0, '0': 0 };
+export const PRI: Record<string, number> = { high: 5, '3': 5, med: 3, medium: 3, '2': 3, low: 1, '1': 1, none: 0, '0': 0 };
 
 /**
  * Parse a quick-add line like "Pay rent every month 9am !high #home ^Bills".

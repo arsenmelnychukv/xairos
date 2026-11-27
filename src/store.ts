@@ -14,6 +14,7 @@ import { dueClass, fmtDue } from './lib/dates';
 import { pinnedTz, tzCity, when } from './lib/tz';
 import { migrateLocalStorage } from './lib/rename';
 import { fitStart, type TlRange } from './timeline';
+import type { Filter } from './lib/filter';
 
 // Before anything below reads localStorage: move keys saved under the old app name.
 migrateLocalStorage();
@@ -72,6 +73,8 @@ export const savePrefs = () => lsSet('xairos.prefs', prefs);
 export type Route = 'tasks' | 'calendar' | 'timeline' | 'matrix' | 'focus' | 'habits' | 'search';
 export const ui = {
   route: 'tasks' as Route, listKey: 'today', sel: null as string | null, query: '',
+  /** Search's filter: in memory only, kept across views, lost on reload. */
+  filter: {} as Filter,
   sideOpen: false, pending: false,
   /** The day the calendar shows (its month, week or day). null = today. */
   calDate: null as Date | null,
