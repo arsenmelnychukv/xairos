@@ -1,6 +1,6 @@
 import { $, esc, uid } from '../lib/util';
 import { TODAY } from '../lib/dates';
-import { COLORS, S, allTasks, avatarHtml, canWrite, inboxId, me, prefs, savePrefs, server, sess, ui, upd, userLists } from '../store';
+import { COLORS, S, allTasks, avatarHtml, canWrite, inboxId, me, prefs, savePrefs, server, sess, ui, upd, userLists, type Route } from '../store';
 import { planImport, readHabitFile, type ImportResult } from '../lib/import-habits';
 import { Sync, doSync, pendingCount } from '../sync/engine';
 import { I } from '../ui/icons';
@@ -16,6 +16,7 @@ import { tasksCsv, tasksIcs } from '../lib/export';
 import { deleteAccountDialog, signOut, switchAccount } from './auth';
 import { render } from '../app';
 import { isOwnBackup } from '../lib/rename';
+import { openPalette } from './palette';
 import markUrl from '../../assets/icon.svg';
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -35,18 +36,24 @@ function updateSyncBtn(b: HTMLElement) {
 }
 export function refreshSyncBtn() { const b = $('#sync-btn'); if (b) updateSyncBtn(b); }
 
+/** The views the rail shows, with their single-key shortcut. The app's key handler and the palette read this too. */
+export const NAV: { route: Route; name: string; icon: string; hash: string; key?: string }[] = [
+  { route: 'tasks', name: 'Tasks', icon: I.tasks, hash: '#/tasks/today', key: '1' }, { route: 'calendar', name: 'Calendar', icon: I.cal, hash: '#/calendar', key: '2' },
+  { route: 'matrix', name: 'Eisenhower Matrix', icon: I.matrix, hash: '#/matrix', key: '3' }, { route: 'focus', name: 'Focus', icon: I.focus, hash: '#/focus', key: '4' },
+  { route: 'habits', name: 'Habit Tracker', icon: I.habit, hash: '#/habits', key: '5' }, { route: 'search', name: 'Search', icon: I.search, hash: '#/search', key: '/' },
+];
+export const NEW_TASK_KEY = 'n';
+export const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export const PALETTE_HINT = IS_MAC ? '⌘K' : 'Ctrl+K';
+
 export function renderRail() {
-  const items: [string, string, string, string][] = [
-    ['tasks', 'Tasks', I.tasks, '#/tasks/' + encodeURIComponent(ui.listKey)], ['calendar', 'Calendar', I.cal, '#/calendar'],
-    ['matrix', 'Eisenhower Matrix', I.matrix, '#/matrix'], ['focus', 'Focus', I.focus, '#/focus'],
-    ['habits', 'Habit Tracker', I.habit, '#/habits'], ['search', 'Search', I.search, '#/search'],
-  ];
   const rail = $('#rail');
   // The χ mark on top, the views, then sync, theme and the account at the bottom (Gate A shell).
   rail.innerHTML = `<span class="logo"><img src="${markUrl}" alt="xairos" width="30" height="30"></span>` +
-    items.map(([k, n, ic, href]) => `<a class="rail-btn ${ui.route === k ? 'on' : ''}" data-k="${k}" href="${href}" aria-label="${n}" ${ui.route === k ? 'aria-current="page"' : ''}>${ic}<span class="tip">${n}</span></a>`).join('') +
-    `<div class="grow"></div><button class="rail-btn sync" id="sync-btn" aria-label="Sync now"></button><button class="rail-btn" id="theme-btn" aria-label="Theme">${isDark() ? I.sun : I.moon}<span class="tip">Theme</span></button><button class="rail-btn" id="acct-btn" aria-label="Account">${avatarHtml(sess().user)}</button>`;
+    NAV.map(({ route: k, name: n, icon: ic, hash }) => { const href = k === 'tasks' ? '#/tasks/' + encodeURIComponent(ui.listKey) : hash; return `<a class="rail-btn ${ui.route === k ? 'on' : ''}" data-k="${k}" href="${href}" aria-label="${n}" ${ui.route === k ? 'aria-current="page"' : ''}>${ic}<span class="tip">${n}</span></a>`; }).join('') +
+    `<button class="rail-btn" id="pal-btn" aria-label="Command palette" aria-haspopup="dialog">${I.command}<span class="tip">Command palette · ${PALETTE_HINT}</span></button><div class="grow"></div><button class="rail-btn sync" id="sync-btn" aria-label="Sync now"></button><button class="rail-btn" id="theme-btn" aria-label="Theme">${isDark() ? I.sun : I.moon}<span class="tip">Theme</span></button><button class="rail-btn" id="acct-btn" aria-label="Account">${avatarHtml(sess().user)}</button>`;
   updateSyncBtn($('#sync-btn'));
+  $('#pal-btn').onclick = openPalette;
   $('#sync-btn').onclick = () => doSync();
   $('#theme-btn').onclick = e => themeMenu(e.currentTarget as Element);
   $('#acct-btn').onclick = e => accountMenu(e.currentTarget as Element);

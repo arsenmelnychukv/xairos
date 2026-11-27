@@ -47,6 +47,12 @@ export function focusOn(taskId: string) {
   go('#/focus');
 }
 
+/** Start the timer if it is not running, then open Focus. */
+export function startFocus() {
+  if (!running(timer())) save(start(timer()));
+  go('#/focus');
+}
+
 export function renderFocus() {
   const main = $('#main');
   const t = timer(), s = settings();

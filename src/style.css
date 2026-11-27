@@ -564,6 +564,24 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
 ::-webkit-scrollbar-thumb{background:color-mix(in oklab,var(--text) 12%,transparent);border-radius:4px}
 ::-webkit-scrollbar-track{background:transparent}
 
+/* ===== command palette ===== */
+.pal{position:fixed;top:12vh;left:50%;transform:translateX(-50%);margin:0;width:min(560px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100dvh - 12vh - 16px);padding:0;flex-direction:column;background:var(--raised);color:var(--text);border:1px solid var(--line-c);border-radius:var(--radius-lg);box-shadow:var(--shadow-pop)}
+.pal[open]{display:flex;animation:pal-in var(--dur-2) var(--ease-out)}
+.pal::backdrop{background:var(--scrim)}
+@keyframes pal-in{from{opacity:0;transform:translateX(-50%) translateY(-4px) scale(.97)}}
+@media (prefers-reduced-motion:reduce){@keyframes pal-in{from{opacity:0}}}
+.pal-body{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;padding:6px}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.pal-in{width:100%;border:1px solid var(--line-c);border-radius:var(--radius-sm);padding:8px 10px;background:var(--ground);color:var(--text);outline:0;font:inherit;transition:border-color var(--dur-1) var(--ease-out)}
+.pal-in::placeholder{color:var(--text-3)}
+.pal-in:focus{border-color:var(--accent-line)}
+.pal-in:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.pal-list{overflow:auto;margin-top:6px}
+.pal-row{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 10px;border-radius:6px;cursor:pointer}
+.pal-row.on{background:color-mix(in oklab,var(--accent) 13%,transparent);box-shadow:inset 2px 0 0 var(--accent)}
+.pal-row .pal-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pal-row .pal-k{width:56px;flex:none;font-size:12px;color:var(--text-2);text-transform:capitalize}
+.pal-row .kbd{font-family:var(--font-mono);font-size:12px;color:var(--text-2)}
 /* ===== responsive ===== */
 .scrim{display:none}
 @media (max-width:1100px){
@@ -571,9 +589,9 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
 }
 @media (max-width:760px){
   .rail{position:fixed;bottom:0;left:0;right:0;width:auto;height:calc(52px + var(--safe-b));flex-direction:row;justify-content:space-around;padding:0 4px var(--safe-b);z-index:70;border-top:1px solid var(--line-c);gap:0}
-  .rail .grow,.rail .sync,.rail .logo{display:none}
-  /* Phone tabs follow the board: Tasks, Calendar, Habits, Focus, Search; Matrix and the rest after them. */
-  .rail-btn[data-k="tasks"]{order:1}.rail-btn[data-k="calendar"]{order:2}.rail-btn[data-k="habits"]{order:3}.rail-btn[data-k="focus"]{order:4}.rail-btn[data-k="search"]{order:5}.rail-btn[data-k="matrix"]{order:6}#theme-btn{order:7}#acct-btn{order:8}
+  .rail .grow,.rail .sync,.rail .logo,.rail-btn[data-k="search"]{display:none}
+  /* Phone tabs follow the board: Tasks, Calendar, Habits, Focus, palette; Matrix and the rest after them. */
+  .rail-btn[data-k="tasks"]{order:1}.rail-btn[data-k="calendar"]{order:2}.rail-btn[data-k="habits"]{order:3}.rail-btn[data-k="focus"]{order:4}#pal-btn{order:5}.rail-btn[data-k="matrix"]{order:6}#theme-btn{order:7}#acct-btn{order:8}
   .rail .sync.offline,.rail .sync.err{display:flex}
   #acct-btn{margin:0}
   .tip{display:none}
@@ -594,6 +612,7 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
   .quad .list,.rows{grid-template-columns:minmax(0,1fr)}
   /* Phone tap targets: 44px (decision 3). */
   .side .nav-item,.qa,.quad .qa,.search-box,.pop .mi{height:44px}
+  .pal-row,.pal-in{min-height:44px}
   /* Tab bar: drawn 38px box stays; an invisible 44px hit area (rail is 52px tall, so 3px up and down). */
   .rail-btn::after{content:"";position:absolute;inset:-3px}
   /* Icon buttons: 30px to 44px box; 18px icon unchanged, no resting background so the look is the same. */
@@ -754,4 +773,5 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 :root[data-mode="dark"] .pop .imp-notes,
 :root[data-mode="dark"] .pop .yd-n small,
 :root[data-mode="dark"] .sec-h .n,
+:root[data-mode="dark"] .pal-in::placeholder,
 :root[data-mode="dark"] .kc-add{color:var(--text-2)}

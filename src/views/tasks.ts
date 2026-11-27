@@ -183,6 +183,21 @@ function bindBoard(main: HTMLElement, l: List) {
   });
 }
 
+/** Create a task from quick-add text; null when it has no title. Used by the quick-add bar and the palette. */
+export function addQuick(raw: string, d: Partial<Task>): Task | null {
+  const p = parseQuick(raw);
+  if (!p.title) return null;
+  let listId = d.listId || inboxId();
+  if (p.listName) { const l = userLists().find(x => x.name.toLowerCase() === p.listName!.toLowerCase()); if (l && canWrite(l.id)) listId = l.id; }
+  const t = newTask({
+    title: p.title, listId, due: p.due ?? d.due ?? null, time: p.time, priority: p.priority ?? d.priority ?? 0,
+    tags: [...new Set([...(d.tags || []), ...p.tags])], repeat: p.repeat, reminders: p.time ? [0] : [], assignee: d.assignee || null,
+  });
+  touch(t);
+  if (t.reminders.length) askNotify(false);
+  return t;
+}
+
 /** Wire a quick-add input: live chips while typing, create on Enter. */
 export function bindQuickAdd(input: HTMLInputElement, chipsEl: HTMLElement, defaults: () => Partial<Task>) {
   const showChips = () => { const p = parseQuick(input.value); chipsEl.innerHTML = p.chips.map(c => `<span class="chip ${c.cls}">${esc(c.txt)}</span>`).join(''); };
@@ -190,17 +205,7 @@ export function bindQuickAdd(input: HTMLInputElement, chipsEl: HTMLElement, defa
   input.onkeydown = e => {
     if (e.key === 'Escape') { input.value = ''; showChips(); input.blur(); }
     if (e.key !== 'Enter' || e.isComposing) return;
-    const p = parseQuick(input.value);
-    if (!p.title) return;
-    const d = defaults();
-    let listId = d.listId || inboxId();
-    if (p.listName) { const l = userLists().find(x => x.name.toLowerCase() === p.listName!.toLowerCase()); if (l && canWrite(l.id)) listId = l.id; }
-    const t = newTask({
-      title: p.title, listId, due: p.due ?? d.due ?? null, time: p.time, priority: p.priority ?? d.priority ?? 0,
-      tags: [...new Set([...(d.tags || []), ...p.tags])], repeat: p.repeat, reminders: p.time ? [0] : [], assignee: d.assignee || null,
-    });
-    touch(t);
-    if (t.reminders.length) askNotify(false);
+    if (!addQuick(input.value, defaults())) return;
     input.value = ''; chipsEl.innerHTML = '';
     render(); document.getElementById(input.id)?.focus();
   };

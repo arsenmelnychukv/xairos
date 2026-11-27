@@ -2,7 +2,8 @@
 import { $, isTyping } from './lib/util';
 import { S, hasDb, inboxId, prefs, session, ui, type Route } from './store';
 import { closePop, isPopOpen } from './ui/popover';
-import { renderRail } from './views/rail';
+import { IS_MAC, NAV, NEW_TASK_KEY, renderRail } from './views/rail';
+import { openPalette } from './views/palette';
 import { SMART_KEYS, renderSide } from './views/side';
 import { renderTasks } from './views/tasks';
 import { renderDetail } from './views/detail';
@@ -65,6 +66,8 @@ export function initApp() {
   setInterval(() => { if (session && hasDb()) askYesterday(); }, 60_000);
   document.addEventListener('keydown', e => {
     if (!session) return;
+    // Before the typing and modifier checks, so it works inside text fields and beats the browser's Ctrl+K.
+    if ((IS_MAC ? e.metaKey : e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); return openPalette(); }
     const typing = isTyping();
     if (e.key === 'Escape') {
       if (isPopOpen()) return closePop();
@@ -73,10 +76,9 @@ export function initApp() {
       return;
     }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'n') { e.preventDefault(); if (ui.route !== 'tasks') go('#/tasks/' + encodeURIComponent(ui.listKey)); setTimeout(() => $('#qa')?.focus()); }
-    if (e.key === '/') { e.preventDefault(); go('#/search'); }
-    const views: Record<string, string> = { '1': '#/tasks/today', '2': '#/calendar', '3': '#/matrix', '4': '#/focus', '5': '#/habits' };
-    if (views[e.key]) go(views[e.key]!);
+    if (e.key === NEW_TASK_KEY) { e.preventDefault(); if (ui.route !== 'tasks') go('#/tasks/' + encodeURIComponent(ui.listKey)); setTimeout(() => $('#qa')?.focus()); }
+    const nav = NAV.find(n => n.key === e.key);
+    if (nav) { e.preventDefault(); go(nav.hash); }
     if (ui.route === 'calendar') {
       const cv: Record<string, 'month' | 'week' | 'day'> = { m: 'month', w: 'week', d: 'day' };
       if (cv[e.key]) setView(cv[e.key]!);
