@@ -365,6 +365,32 @@ function pushUnsubscribe(app, me, body) {
   try { app.delete(app.findFirstRecordByFilter("push_subs", "endpoint = {:e} && user = {:u}", { e: endpoint, u: me })); } catch (_) { /* not there */ }
 }
 
+// ---- Daily digest (account setting, sent by the notifier) ----
+
+const TZ_RE = /^[A-Za-z0-9_+\-\/]{1,64}$/;
+const HHMM_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+function digestOf(u) {
+  const time = u.getString("digestTime"), tz = u.getString("digestTz");
+  // Values saved past digestSave (the users API) count as off, like the notifier feed.
+  const ok = HHMM_RE.test(time) && TZ_RE.test(tz);
+  return { on: u.getBool("digestOn") && ok, time: HHMM_RE.test(time) ? time : "08:00", tz: ok ? tz : "" };
+}
+
+function digestGet(app, me) { return digestOf(app.findRecordById("users", me)); }
+
+/** Body: {on, time: "HH:MM", tz: IANA zone}. Returns the saved setting. */
+function digestSave(app, me, body) {
+  body = body || {};
+  const time = String(body.time || ""), tz = String(body.tz || "");
+  if (!HHMM_RE.test(time)) throw new BadRequestError("Pick a time like 08:00.");
+  if (!TZ_RE.test(tz)) throw new BadRequestError("Unknown time zone.");
+  const u = app.findRecordById("users", me);
+  u.set("digestOn", body.on === true); u.set("digestTime", time); u.set("digestTz", tz);
+  app.save(u);
+  return digestOf(u);
+}
+
 /** Constant-time check of the notifier's shared secret. */
 function requireNotifier(given) {
   const want = $os.getenv("XAIROS_NOTIFIER_SECRET") || "";
@@ -381,12 +407,16 @@ function notifierChanges(app, since) {
     id: r.id, user: r.getString("user"), endpoint: r.getString("endpoint"), p256dh: r.getString("p256dh"),
     auth: r.getString("auth"), tz: r.getString("tz"), created: r.getInt("since"), weekStart: r.getInt("weekStart"),
   }));
+  // The users record API can save digestOn with an empty time or zone: leave those out.
+  const digests = app.findRecordsByFilter("users", "digestOn = true", "", 0, 0).filter(Boolean)
+    .map((u) => ({ user: u.id, time: u.getString("digestTime"), tz: u.getString("digestTz") }))
+    .filter((d) => HHMM_RE.test(d.time) && TZ_RE.test(d.tz));
   return {
     checkpoint: app.findRecordById("counters", SEQ_ID).getInt("value"),
     lists: rows(app, "type = 'lists' && seq > {:s}", { s: since }).map(dataOf),
     tasks: rows(app, "type = 'tasks' && seq > {:s}", { s: since }).map(dataOf),
     habits: rows(app, "type = 'habits' && seq > {:s}", { s: since }).map(dataOf),
-    subs,
+    subs, digests,
   };
 }
 
@@ -836,7 +866,7 @@ function cookieAuth(e) {
 
 module.exports = {
   signup, login, pull, push, leaveList, findUserByEmail, pubUser,
-  vapidPublic, pushSubscribe, pushUnsubscribe, requireNotifier, notifierChanges, pushGone,
+  vapidPublic, pushSubscribe, pushUnsubscribe, digestGet, digestSave, requireNotifier, notifierChanges, pushGone,
   googleConfig, googleStatus, googleAuthUrl, googleFinish, googleDisconnect, googleEvents, googleLinks, googleUpdate,
   listTokens, createToken, revokeToken, tokenUser, quickAdd, habitList, habitCheck,
   pushAction, purgeTrash, deleteAccount,

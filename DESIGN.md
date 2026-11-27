@@ -168,6 +168,7 @@ A green-grey paper palette with olive ink and one orchid accent. Every value bel
 - **Surface** (`--surface`: light #FAFCF7, dark #122022): task rows, habit cards, stat cards, the focus task row.
 - **Raised** (`--raised`: light #E2E8DC, dark #1A2B2D): popovers, reminder cards, inputs, the quick-add bar, unfilled progress and heatmap cells.
 - **Hairline** (`--line-c`: light #CBD5C4, dark #26393B): every border, divider, calendar grid and hour line.
+- **Field border** (`--line-field`: light 80% `--text-3` over `--line-c`, dark `--text-3`): the border of text inputs and selects in popovers. It reaches 3:1 against `--ground` and `--raised` (WCAG 1.4.11), which a hairline does not.
 - **Rail** (`--rail-c`: light #E1E7DB, dark #091113) and **Side** (`--side-c`: light #E7ECE2, dark #0F1B1D): the icon rail and the list sidebar.
 - **Ink** (`--text`: light #23271A, dark #DCDDBD): primary text.
 - **Ink 2** (`--text-2`: light #50553E, dark #A9AC8A): secondary text, labels, hover icons.

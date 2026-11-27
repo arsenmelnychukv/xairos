@@ -10,13 +10,16 @@
 import type { Habit, List, Task } from '../../src/types';
 import { countOn, goalOf, habitReminder } from '../../src/habits';
 import { reminderTimes } from '../../src/reminders';
-import { MON, fmtTime, pad } from '../../src/lib/dates';
+import { MON, fmtTime, pad, zonedEpoch } from '../../src/lib/dates';
+import { HHMM, digestCounts, digestText, recipients } from '../../src/digest';
 import { when } from '../../src/lib/tz';
 
 /** `weekStart`: the device's setting (1 Monday, 0 Sunday), for weekly habits. */
 export interface PushSub { id: string; user: string; endpoint: string; p256dh: string; auth: string; tz: string; created: number; weekStart?: number }
-export interface Changes { checkpoint: number; lists: List[]; tasks: Task[]; habits?: Habit[]; subs: PushSub[] }
-/** `id`: the task or habit the push is about. */
+/** A user's daily digest: on at `time` ("HH:MM") in zone `tz`. Only users with it on are listed. */
+export interface DigestSetting { user: string; time: string; tz: string }
+export interface Changes { checkpoint: number; lists: List[]; tasks: Task[]; habits?: Habit[]; subs: PushSub[]; digests?: DigestSetting[] }
+/** `id`: the task or habit the push is about ('digest' for the daily digest). */
 export interface Due { sub: PushSub; id: string; key: string; at: number; payload: PushPayload }
 /** `act`: signed token for the notification's buttons, added by the notifier when it sends. */
 export interface PushPayload { title: string; body: string; tag: string; taskId: string; listId: string; habitId?: string; at: number; act?: string; goal?: number }
@@ -32,6 +35,9 @@ export class Scheduler {
   tasks = new Map<string, Task>();
   habits = new Map<string, Habit>();
   subs: PushSub[] = [];
+  digests: DigestSetting[] = [];
+  /** `due` marked a key itself (an empty digest), so the state needs saving. */
+  marked = false;
   checkpoint = 0;
   state: SchedulerState;
 
@@ -43,18 +49,14 @@ export class Scheduler {
   apply(ch: Changes) {
     for (const l of ch.lists) l.removed ? this.lists.delete(l.id) : this.lists.set(l.id, l);
     for (const t of ch.tasks) t.removed || t.deleted || t.done ? this.tasks.delete(t.id) : this.tasks.set(t.id, t);
-    for (const h of ch.habits || []) h.removed || !h.remind ? this.habits.delete(h.id) : this.habits.set(h.id, h);
+    // Every habit is kept for the digest; reminders still skip those without `remind` (habitReminder).
+    for (const h of ch.habits || []) h.removed ? this.habits.delete(h.id) : this.habits.set(h.id, h);
     this.subs = ch.subs;
+    this.digests = ch.digests || [];
     this.checkpoint = Math.max(this.checkpoint, ch.checkpoint);
   }
 
-  recipients(t: Task): string[] {
-    const L = this.lists.get(t.listId);
-    if (!L) return [];
-    const people = [L.ownerId, ...Object.keys(L.members || {})];
-    if (t.assignee) return people.includes(t.assignee) ? [t.assignee] : [];
-    return people;
-  }
+  recipients(t: Task): string[] { return recipients(t, this.lists.get(t.listId)); }
 
   /** Reminders due at `now` that were not sent yet. Call `mark` for each one you send. */
   due(now = Date.now()): Due[] {
@@ -86,6 +88,26 @@ export class Scheduler {
           if (this.state.fired[key]) continue;
           const g = goalOf(h), n = countOn(h, day);
           out.push({ sub, id: h.id, key, at: r.at, payload: { title: h.name, body: g > 1 ? `${n}/${g}${h.unit ? ' ' + h.unit : ''} today` : 'Not done yet today', tag: 'habit-' + h.id, taskId: '', listId: '', habitId: h.id, at: now, goal: g } });
+        }
+      }
+    }
+    // The daily digest: one per device per local day in the digest zone, counts only.
+    for (const g of this.digests) {
+      // An empty zone would mean the server's own; a bad time makes zonedEpoch return NaN.
+      if (!g.tz || !HHMM.test(g.time)) continue;
+      const [hh, mm] = g.time.split(':').map(Number);
+      let days: string[];
+      try { days = [ymdIn(now - 864e5, g.tz), ymdIn(now, g.tz)]; } catch { continue; } // a zone this runtime does not know
+      for (const day of days) {
+        const at = zonedEpoch(day, hh!, mm!, g.tz);
+        if (!Number.isFinite(at) || at > now || now - at > LATE_MS || at < this.state.floor) continue;
+        for (const sub of byUser.get(g.user) || []) {
+          const key = sub.id + '|digest|' + day;
+          if (at < sub.created || this.state.fired[key]) continue;
+          const c = digestCounts(this.tasks.values(), id => this.lists.get(id), this.habits.values(), g.user, day, g.tz, sub.weekStart === 0 ? 0 : 1);
+          // Nothing to report at the digest time: that day is done, nothing goes out later.
+          if (!c) { this.mark(key, now); this.marked = true; continue; }
+          out.push({ sub, id: 'digest', key, at, payload: { title: 'Today', body: digestText(c), tag: 'digest', taskId: '', listId: '', at: now } });
         }
       }
     }

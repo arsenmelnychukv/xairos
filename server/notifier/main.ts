@@ -70,7 +70,8 @@ export class Notifier {
       try {
         // A signed token lets the notification's buttons act without a xairos tab.
         const habit = !!d.payload.habitId;
-        const act = actToken(this.cfg.secret, habit ? 'habit' : 'task', d.id, d.sub.user, now, habit ? undefined : this.sched.tasks.get(d.id)?.due ?? null);
+        // The digest has no buttons.
+        const act = d.payload.tag === 'digest' ? undefined : actToken(this.cfg.secret, habit ? 'habit' : 'task', d.id, d.sub.user, now, habit ? undefined : this.sched.tasks.get(d.id)?.due ?? null);
         const r = await sendPush(d.sub, { ...d.payload, act }, this.cfg.vapid, { topic: d.id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) || undefined });
         if (r.ok) { sent++; continue; }
         if (r.gone) gone.add(d.sub.endpoint);
@@ -84,7 +85,7 @@ export class Notifier {
     }
     if (gone.size) await this.api('/push/gone', { endpoints: [...gone] });
     this.sched.prune(now);
-    if (due.length) this.saveState();
+    if (due.length || this.sched.marked) { this.saveState(); this.sched.marked = false; }
     // Google problems are per user and reported to them; they never stop reminders.
     if (this.google) await this.google.tick(this.sched, now).catch(e => this.log('google: ' + (e as Error).message));
     return sent;

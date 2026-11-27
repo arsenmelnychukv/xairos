@@ -57,4 +57,10 @@ export interface PushApi {
   /** Store or refresh this device's subscription. `tz` is the device's IANA zone. */
   subscribe(token: string, sub: { endpoint: string; keys: { p256dh: string; auth: string } }, tz: string, weekStart?: number): Promise<void>;
   unsubscribe(token: string, endpoint: string): Promise<void>;
+  /** The account's daily digest setting, the same on every device. */
+  digest(token: string): Promise<DigestSetting>;
+  setDigest(token: string, d: DigestSetting): Promise<DigestSetting>;
 }
+
+/** `time`: "HH:MM" in `tz`, an IANA zone. */
+export interface DigestSetting { on: boolean; time: string; tz: string }

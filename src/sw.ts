@@ -66,15 +66,16 @@ async function act(data: NoteData, action: string): Promise<boolean> {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const data = e.notification.data as NoteData | null;
-  const id = data?.taskId, habit = !!data?.habitId;
+  const id = data?.taskId, habit = !!data?.habitId, digest = e.notification.tag === 'digest';
   e.waitUntil((async () => {
     if (e.action && data?.act && await act(data, e.action)) return;
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const win = wins.find(w => w.focused) || wins[0];
     if (win) {
       await win.focus();
-      if (habit) win.postMessage({ type: 'open-habits' });
+      if (digest) win.postMessage({ type: 'open-today' });
+      else if (habit) win.postMessage({ type: 'open-habits' });
       else if (id) win.postMessage({ type: 'open-task', id });
-    } else await self.clients.openWindow(habit ? '/#/habits' : id ? '/?task=' + encodeURIComponent(id) : '/');
+    } else await self.clients.openWindow(digest ? '/#/tasks/today' : habit ? '/#/habits' : id ? '/?task=' + encodeURIComponent(id) : '/');
   })());
 });

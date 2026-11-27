@@ -18,6 +18,7 @@ import { initFocus } from './views/focus';
 import { handleGoogleReturn, initGoogle, refreshGoogle } from './google';
 import { checkReminders, initReminders, openTask } from './views/reminders';
 import { refreshPush } from './push';
+import { checkDigest, loadDigest } from './views/digest';
 import { renderAuth } from './views/auth';
 import { registerSW } from 'virtual:pwa-register';
 import { toast } from './ui/toast';
@@ -41,17 +42,23 @@ async function boot() {
   doSync();
   setTimeout(checkReminders, 1500);
   refreshPush();
+  loadDigest();
   handleGoogleReturn(); refreshGoogle(true);
   // Opened from a reminder notification: /?task=<id>
   const open = new URLSearchParams(location.search).get('task');
   if (open) { history.replaceState(null, '', location.pathname + location.hash); openTask(open); }
 }
 boot();
+// Both no-op while signed out; registered once, so a later sign-in gets them too.
+setInterval(checkDigest, 60000);
+// The setting may have changed on another device.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadDigest(); });
 
 // A reminder notification was clicked while the app was already open.
 navigator.serviceWorker?.addEventListener('message', e => {
   if (e.data?.type === 'open-task' && session) openTask(String(e.data.id));
   if (e.data?.type === 'open-habits' && session) location.hash = '#/habits';
+  if (e.data?.type === 'open-today' && session) location.hash = '#/tasks/today';
 });
 
 // Service worker (production builds only). A new version waits until the user reloads.

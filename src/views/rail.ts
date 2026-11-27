@@ -11,6 +11,7 @@ import { askNotify } from './reminders';
 import { disablePush, enablePush, pushActive, pushSupported, refreshPush } from '../push';
 import { googleMenu, googleStatus } from '../google';
 import { shortcutsPanel } from './shortcuts';
+import { digestPanel, digestSetting } from './digest';
 import { tasksCsv, tasksIcs } from '../lib/export';
 import { deleteAccountDialog, signOut, switchAccount } from './auth';
 import { render } from '../app';
@@ -60,6 +61,7 @@ function accountMenu(anchor: Element) {
     <div class="mi" data-a="sync">${I.syncing}Sync now<span class="kbd">${Sync.last ? hhmm(Sync.last) : ''}</span></div>
     <div class="mi" data-a="notif">${I.bell}Notifications<span class="kbd">${perm === 'granted' ? 'On' : perm === 'denied' ? 'Blocked' : perm === 'unsupported' ? 'Unsupported' : 'Enable'}</span></div>
     ${pushSupported() || /iPhone|iPad/.test(navigator.userAgent) ? `<div class="mi" data-a="push">${I.bell}Background reminders<span class="kbd">${pushActive() ? 'On' : 'Off'}</span></div>` : ''}
+    ${server.webPush ? `<div class="mi" data-a="digest">${I.bell}Daily digest<span class="kbd">${digestSetting()?.on ? esc(digestSetting()!.time) : 'Off'}</span></div>` : ''}
     ${server.google ? `<div class="mi" data-a="google">${I.cal}Google Calendar<span class="kbd">${googleStatus()?.connected ? (googleStatus()!.error ? 'Error' : 'On') : 'Off'}</span></div>` : ''}
     ${server.tokens ? `<div class="mi" data-a="shortcuts">${I.plus}Apple Shortcuts</div>` : ''}
     <div class="mi" data-a="week">${I.cal}Week starts on<span class="kbd">${prefs.weekStart === 1 ? 'Monday' : 'Sunday'}</span></div>
@@ -69,11 +71,19 @@ function accountMenu(anchor: Element) {
     <div class="mi" data-a="switch">${I.users}Use another account</div>
     <div class="mi danger" data-a="out">${I.close}Sign out</div>
     <div class="mi danger" data-a="delete">${I.trash}Delete account…</div>`, 260);
+  // Keyboard: Tab reaches each item; Enter or Space picks one, Escape closes.
+  p.querySelectorAll<HTMLElement>('[data-a]').forEach(el => {
+    el.tabIndex = 0; el.setAttribute('role', 'button');
+    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } };
+  });
+  p.addEventListener('keydown', e => { if (e.key === 'Escape') { closePop(); (anchor as HTMLElement).focus(); } });
+  p.querySelector<HTMLElement>('[data-a]')?.focus();
   p.querySelectorAll<HTMLElement>('[data-a]').forEach(el => el.onclick = async () => {
     const a = el.dataset.a; closePop();
     if (a === 'sync') doSync();
     if (a === 'notif') askNotify(true);
     if (a === 'push') pushActive() ? disablePush() : enablePush();
+    if (a === 'digest') digestPanel(anchor);
     if (a === 'google') googleMenu(anchor);
     if (a === 'shortcuts') shortcutsPanel(anchor);
     if (a === 'week') { prefs.weekStart = prefs.weekStart === 1 ? 0 : 1; savePrefs(); render(); refreshPush(); }

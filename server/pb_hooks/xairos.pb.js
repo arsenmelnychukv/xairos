@@ -77,6 +77,17 @@ routerAdd("POST", "/api/xairos/push/unsubscribe", (e) => {
   return e.noContent(204);
 }, $apis.requireAuth("users"));
 
+// The daily digest setting, per account. Body: {"on": true, "time": "08:00", "tz": "Europe/Berlin"}.
+routerAdd("GET", "/api/xairos/account/digest", (e) => {
+  const k = require(`${__hooks}/xairos_lib.js`);
+  return e.json(200, k.digestGet(e.app, e.auth.id));
+}, $apis.requireAuth("users"));
+
+routerAdd("POST", "/api/xairos/account/digest", (e) => {
+  const k = require(`${__hooks}/xairos_lib.js`);
+  return e.json(200, k.digestSave(e.app, e.auth.id, e.requestInfo().body));
+}, $apis.requireAuth("users"));
+
 // A button on a reminder notification. No session: the signed token in the body is the proof.
 routerAdd("POST", "/api/xairos/push/action", (e) => {
   const k = require(`${__hooks}/xairos_lib.js`);

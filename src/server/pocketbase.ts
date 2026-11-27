@@ -4,7 +4,7 @@
  */
 import PocketBase, { BaseAuthStore, ClientResponseError } from 'pocketbase';
 import type { Changes, PullResult, PushResult, Session, User } from '../types';
-import type { ApiToken, ExtEvent, GoogleApi, GoogleStatus, PushApi, ServerAdapter, TokensApi } from './adapter';
+import type { ApiToken, DigestSetting, ExtEvent, GoogleApi, GoogleStatus, PushApi, ServerAdapter, TokensApi } from './adapter';
 import { ApiError } from '../lib/util';
 
 /** The user id inside a PocketBase JWT. */
@@ -73,6 +73,8 @@ export class PocketBaseServer implements ServerAdapter {
     key: async token => (await this.call<{ publicKey: string }>('/push/key', { token })).publicKey,
     subscribe: async (token, sub, tz, weekStart = 1) => { await this.call('/push/subscribe', { method: 'POST', token, body: { ...sub, tz, weekStart } }); },
     unsubscribe: async (token, endpoint) => { await this.call('/push/unsubscribe', { method: 'POST', token, body: { endpoint } }); },
+    digest: token => this.call<DigestSetting>('/account/digest', { token }),
+    setDigest: (token, d) => this.call<DigestSetting>('/account/digest', { method: 'POST', token, body: d }),
   };
 
   readonly google: GoogleApi = {

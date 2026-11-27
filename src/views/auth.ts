@@ -10,6 +10,7 @@ import { readHash, render } from '../app';
 import { disablePush } from '../push';
 import { closePop, popover } from '../ui/popover';
 import { toast } from '../ui/toast';
+import { clearDigest, loadDigest } from './digest';
 import wmDark from '../../assets/wordmark.svg';
 import wmLight from '../../assets/wordmark-light.svg';
 
@@ -51,11 +52,12 @@ export async function startSession(res: Session, isNew: boolean) {
   if (isNew) seedAccount();
   if (!location.hash) location.hash = '#/tasks/today'; else readHash();
   render();
+  loadDigest();
 }
 
 async function endSession(erase: boolean) {
   await closeLocal(erase);
-  setSession(null); clearDb(); ui.sel = null;
+  setSession(null); clearDb(); ui.sel = null; clearDigest();
   subscribeSync();
   $('#rem-stack').innerHTML = '';
 }
