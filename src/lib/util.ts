@@ -25,9 +25,6 @@ export const lsSet = (k: string, v: unknown): void => {
   try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('storage failed', e); }
 };
 export const lsDel = (k: string): void => { try { localStorage.removeItem(k); } catch { /* ignore */ } };
-export const ssGet = <T = any>(k: string): T | null => {
-  try { const v = sessionStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; }
-};
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }

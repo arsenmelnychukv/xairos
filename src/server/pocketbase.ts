@@ -17,10 +17,22 @@ function tokenUserId(token: string): string | null {
 
 export class PocketBaseServer implements ServerAdapter {
   readonly pb: PocketBase;
+  /**
+   * The web app's user. Its token is the httpOnly cookie the server set at login, so calls
+   * made with an empty token name this user in X-xairos-User (the CSRF guard; see cookieAuth
+   * in server/pb_hooks/xairos_lib.js). Calls with a token keep using Authorization.
+   */
+  cookieUser: string | null = null;
   constructor(baseUrl: string) {
     // In-memory auth store: the SDK must not keep its own copy of the token in localStorage.
     this.pb = new PocketBase(baseUrl, new BaseAuthStore());
     this.pb.autoCancellation(false);
+    // Every SDK request, realtime subscriptions included.
+    this.pb.beforeSend = (url, options) => {
+      const h = (options.headers || {}) as Record<string, string>;
+      if (this.cookieUser && !h.Authorization) options.headers = { ...h, 'X-xairos-User': this.cookieUser };
+      return { url, options };
+    };
   }
 
   private async call<T>(path: string, opts: { method?: string; body?: unknown; token?: string; query?: Record<string, string | number> } = {}): Promise<T> {
@@ -42,8 +54,11 @@ export class PocketBaseServer implements ServerAdapter {
 
   signup(input: { name: string; email: string; password: string }) { return this.call<Session>('/signup', { method: 'POST', body: input }); }
   login(input: { email: string; password: string }) { return this.call<Session>('/login', { method: 'POST', body: input }); }
-  /** Tokens are stateless JWTs; the client just forgets it. */
-  async logout(_token: string) { this.pb.realtime.unsubscribe().catch(() => {}); }
+  /** Tokens are stateless JWTs: the server only drops the cookie, and the client forgets the token. */
+  async logout(_token: string) {
+    this.pb.realtime.unsubscribe().catch(() => {});
+    await this.call('/logout', { method: 'POST' });
+  }
 
   async findUser(token: string, email: string): Promise<User | null> {
     try { return await this.call<User>('/users', { token, query: { email } }); }
@@ -75,9 +90,9 @@ export class PocketBaseServer implements ServerAdapter {
   };
 
   subscribe(token: string, on: { needSync(): void; sessionGone(): void }) {
-    const me = tokenUserId(token);
+    const me = token ? tokenUserId(token) : this.cookieUser;
     if (!me || typeof EventSource === 'undefined') return () => {};
-    this.pb.authStore.save(token, null);
+    if (token) this.pb.authStore.save(token, null);
     let active = true;
     const unsubs: Promise<() => Promise<void>>[] = [
       this.pb.collection('signals').subscribe(me, () => { if (active) on.needSync(); }),

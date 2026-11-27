@@ -66,7 +66,7 @@ function accountMenu(anchor: Element) {
     <div class="mi" data-a="export">${I.inbox}Export…</div>
     <div class="mi" data-a="import">${I.plus}Import backup</div>
     <div class="sep"></div>
-    <div class="mi" data-a="switch">${I.users}Use another account in this tab</div>
+    <div class="mi" data-a="switch">${I.users}Use another account</div>
     <div class="mi danger" data-a="out">${I.close}Sign out</div>
     <div class="mi danger" data-a="delete">${I.trash}Delete account…</div>`, 260);
   p.querySelectorAll<HTMLElement>('[data-a]').forEach(el => el.onclick = async () => {

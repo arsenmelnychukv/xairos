@@ -36,7 +36,7 @@ PocketBase 0.40.6 with JavaScript hooks. The app never touches PocketBase collec
 
 | Route | Does |
 |---|---|
-| `POST /api/xairos/signup`, `/login` | Returns `{token, user}`. Passwords use PocketBase's bcrypt. Tokens last 90 days. 10 wrong passwords lock the email for 15 minutes (429). |
+| `POST /api/xairos/signup`, `/login` | Returns `{token, user}` and sets the httpOnly session cookie (the web app keeps no token). Passwords use PocketBase's bcrypt. Tokens last 90 days. 10 wrong passwords lock the email for 15 minutes (429). |
 | `POST /api/xairos/account/delete` | Body `{password}`. Erases the account: owned lists and their tasks, habits, focus, push, tokens, Google link. Shared lists lose the user. |
 | `GET /api/xairos/sync?checkpoint=N` | Pull everything visible with `seq > N` |
 | `POST /api/xairos/sync` | Push dirty entities; returns `{checkpoint, id2error}` |
@@ -59,7 +59,7 @@ PocketBase 0.40.6 with JavaScript hooks. The app never touches PocketBase collec
 - **Env** (`server/.env`, made by `npm run vapid`, never committed): `XAIROS_VAPID_PUBLIC`, `XAIROS_VAPID_PRIVATE`, `XAIROS_VAPID_SUBJECT` (set it to a real `mailto:`; Apple rejects bad ones), `XAIROS_NOTIFIER_SECRET`. PocketBase needs the public key and the secret; the notifier needs all four. Never regenerate the VAPID keys on a live server: every device would have to turn background reminders on again.
 - Brute force: PocketBase rate-limits `/login` (30/min), `/account/delete` (5/min) and `/push/action` (60/min) per client IP, read from Caddy's `X-Forwarded-For` (migration `1794268800`). PocketBase's own `auth-with-password` route is off.
 - Trash: tasks in Trash for 30 days are deleted for good (cron in `xairos.pb.js`, rule in `src/lib/trash.ts`).
-- Known gap: the token is still kept in localStorage (not an httpOnly cookie).
+- Web session: `/login` and `/signup` also set the `xairos_session` cookie (httpOnly, `Secure`, `SameSite=Strict`, as long as the token); `POST /api/xairos/logout` and account deletion clear it. The cookie only signs a request in when it names that user in `X-xairos-User`. A cross-site form or link cannot send that header, which is the CSRF guard, and a tab still signed in as an older account gets a 401 instead of the new account's data. `Authorization` headers (API clients, Shortcuts tokens) work as before. The cookie is always `Secure`; browsers accept that on `http://localhost` and `127.0.0.1` during development.
 
 ## Google Calendar
 
@@ -132,7 +132,7 @@ curl -X POST "$XAIROS/api/xairos/quick-add" -H "Authorization: Bearer kai_…" -
 
 ## What works
 
-- **Accounts.** Email and password, checked by PocketBase (the mock server uses PBKDF2). Each tab has its own session, so two accounts can run side by side. The account menu has "Use another account in this tab".
+- **Accounts.** Email and password, checked by PocketBase (the mock server uses PBKDF2). One session per browser: the token is an httpOnly cookie (`Secure`, `SameSite=Strict`), never in browser storage, so signing in as someone else signs every tab over to that account. The account menu has "Use another account".
 - **Sync.**
   - Changes are tracked as dirty entities and pushed in batches. Pulls are incremental from a server checkpoint.
   - Conflicts merge per field (`src/sync/fields.ts`): each field keeps the copy that changed it last, so a title edited on the laptop and a checklist ticked on the phone both survive. A description is one field (newest whole text wins). Habit check-ins merge per day. The checklist is one field.

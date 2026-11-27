@@ -4,7 +4,7 @@
  */
 import type { ClientDb, EntityMap, EntityType, List, Session, Task, User } from './types';
 import { TYPES } from './types';
-import { esc, lsDel, lsGet, lsSet, ssGet, uid } from './lib/util';
+import { esc, lsDel, lsGet, lsSet, uid } from './lib/util';
 import { emptyDb, markDirty, rememberAll } from './sync/merge';
 import type { ServerAdapter } from './server/adapter';
 import { LocalServer } from './server/local';
@@ -24,12 +24,20 @@ export const server: ServerAdapter = backend === 'pocketbase' ? new PocketBaseSe
 export const SESSION_KEY = 'xairos.session';
 export const COLORS = ['71,114,250', '225,62,57', '250,168,12', '52,178,107', '155,89,219', '0,170,200', '240,110,170', '120,120,130'];
 
-// Session is per tab (sessionStorage) so two accounts can run side by side; localStorage remembers the last login.
-export let session: Session | null = ssGet<Session>(SESSION_KEY) || lsGet<Session>(SESSION_KEY);
-export function setSession(s: Session | null) { session = s; }
+/**
+ * One session per browser. Its token is an httpOnly cookie the server sets at login, so the
+ * client keeps the token empty and only remembers which user is signed in (not a secret).
+ */
+export let session: Session | null = null;
+export function setSession(s: Session | null) {
+  session = s && { token: '', user: s.user };
+  if (server instanceof PocketBaseServer) server.cookieUser = session?.user.id ?? null;
+}
+const saved = lsGet<Session>(SESSION_KEY);
+setSession(saved?.user ? saved : null);
 export function saveSession() {
-  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch { /* ignore */ }
-  lsSet(SESSION_KEY, session);
+  lsSet(SESSION_KEY, session && { user: session.user });
+  try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ } // tokens saved by older versions
 }
 /** The signed-in session. Only call while signed in. */
 export const sess = (): Session => session!;

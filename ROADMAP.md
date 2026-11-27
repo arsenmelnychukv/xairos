@@ -15,7 +15,8 @@ This file covers what is missing before xairos is a complete product, and ideas 
 2. **Realtime push.** Done: PocketBase realtime (SSE) on each user's `signals` row. Replace BroadcastChannel with a WebSocket or SSE that sends `needSync` to the user's devices.
 3. **Proper auth.**
    - Done: per-IP rate limits on login, account deletion and notification buttons, and a per-account lockout (10 wrong passwords lock the email for 15 minutes). PocketBase's own password route is off. Hashing is PocketBase's bcrypt, which is fine; argon2id is not worth a custom auth stack.
-   - Still open: httpOnly cookies instead of a token in localStorage; email verification and password reset (both need SMTP); optionally OAuth, passkeys and TOTP 2FA.
+   - Done: the web session is an httpOnly, `Secure`, `SameSite=Strict` cookie, never in browser storage; one session per browser (README, Web session).
+   - Still open: email verification and password reset (both need SMTP); optionally OAuth, passkeys and TOTP 2FA.
 4. **Offline-first PWA.** Done (`src/sw.ts`, `src/persist/idb.ts`).
    - Service worker, web app manifest and installable app.
    - IndexedDB instead of localStorage, which has a ~5 MB cap and is synchronous.

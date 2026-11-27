@@ -42,11 +42,32 @@ const pbHabits: HabitCall = async (srv, s, id, body) => {
   });
   return { status: r.status, body: r.ok ? await r.json() : null };
 };
-const backends: [string, () => ServerAdapter, Purge, HabitCall][] = [['LocalServer', () => new LocalServer(0), async (srv, now) => (srv as LocalServer).purgeTrash(now), localHabits]];
+/**
+ * A browser client (p0-auth-hardening#01): it keeps no token and calls with an empty one, so
+ * the server's session cookie signs it in. LocalServer keeps that cookie itself; for
+ * PocketBase a one-cookie jar stands in for the browser.
+ */
+type Browser = (srv: ServerAdapter) => ServerAdapter;
+const pbBrowser: Browser = () => {
+  const c = new PocketBaseServer(pbUrl!), before = c.pb.beforeSend!;
+  let jar = '';
+  c.pb.beforeSend = async (url, options) => {
+    const r = await before(url, options);
+    r.options!.fetch = async (u: RequestInfo | URL, init?: RequestInit) => {
+      const res = await fetch(u, { ...init, headers: { ...(init?.headers as Record<string, string>), cookie: jar } });
+      const set = res.headers.getSetCookie().find(x => x.startsWith('xairos_session='));
+      if (set) jar = set.split(';')[0]!;
+      return res;
+    };
+    return r;
+  };
+  return c;
+};
+const backends: [string, () => ServerAdapter, Purge, HabitCall, Browser][] = [['LocalServer', () => new LocalServer(0), async (srv, now) => (srv as LocalServer).purgeTrash(now), localHabits, srv => srv]];
 if (pbUrl) backends.push(['PocketBase', () => new PocketBaseServer(pbUrl), async (_srv, now) => {
   const r = await fetch(pbUrl + '/api/xairos/internal/purge-trash', { method: 'POST', headers: { 'X-xairos-Secret': pushEnv.secret, 'Content-Type': 'application/json' }, body: JSON.stringify({ now }) });
   return (await r.json()).purged;
-}, pbHabits]);
+}, pbHabits, pbBrowser]);
 
 const pw = randHex(12);
 const task = (id: string, listId: string, mtime: number, o: Partial<Task> = {}): Task => ({
@@ -54,7 +75,7 @@ const task = (id: string, listId: string, mtime: number, o: Partial<Task> = {}):
   deleted: false, created: 1, order: 1, repeat: null, reminders: [], snooze: null, assignee: null, createdBy: '', mtime, ...o,
 });
 
-describe.each(backends)('%s contract', (_name, make, purge, habitApi) => {
+describe.each(backends)('%s contract', (_name, make, purge, habitApi, browser) => {
   const srv = make();
   // Entity ids are global on a real server, so every test gets its own.
   let a: Session, b: Session, ids: (s: string) => string, emailA: string;
@@ -79,6 +100,19 @@ describe.each(backends)('%s contract', (_name, make, purge, habitApi) => {
 
   it('rejects requests without a valid token', async () => {
     await expect(srv.pull('not-a-token', 0)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('a browser session needs no token: login, sync and logout run on the cookie', async () => {
+    const c = browser(srv);
+    const s = await c.login({ email: emailA, password: pw });
+    if (c instanceof PocketBaseServer) c.cookieUser = s.user.id; // what setSession does in the app
+    const t1 = ids('t1');
+    expect((await c.push('', { tasks: [task(t1, 'inbox-' + a.user.id, 10)] })).id2error).toEqual({});
+    expect((await c.pull('', 0)).tasks.map(t => t.id)).toEqual([t1]);
+    await c.logout('');
+    await expect(c.pull('', 0)).rejects.toMatchObject({ status: 401 });
+    // Header tokens (other devices, API clients) are not affected.
+    expect((await srv.pull(a.token, 0)).tasks.map(t => t.id)).toEqual([t1]);
   });
 
   it('pull is incremental from the checkpoint', async () => {

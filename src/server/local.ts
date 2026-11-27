@@ -19,6 +19,8 @@ interface ServerDb {
   seq: number;
   users: Record<string, StoredUser>;
   sessions: Record<string, string>;
+  /** The browser's session, like PocketBase's httpOnly cookie: an empty token means this one. */
+  cookie?: string;
   lists: Record<string, List & { seq: number }>;
   tasks: Record<string, Task & { seq: number }>;
   habits: Record<string, Owned<Habit>>;
@@ -76,7 +78,7 @@ export class LocalServer implements ServerAdapter {
   private save(d: ServerDb) { lsSet(SRV_KEY, d); }
   private async lat() { if (this.latency) await sleep(this.latency + Math.random() * this.latency); }
   private auth(d: ServerDb, token: string): string {
-    const u = d.sessions[token];
+    const u = d.sessions[token || d.cookie || ''];
     if (!u || !d.users[u]) throw apiErr(401, 'Session expired. Please sign in again.');
     return u;
   }
@@ -111,7 +113,7 @@ export class LocalServer implements ServerAdapter {
     d.users[id] = { id, name, email, salt, hash, created: now };
     const inbox = 'inbox-' + id;
     d.lists[inbox] = { id: inbox, name: 'Inbox', color: '120,120,130', ownerId: id, members: {}, inbox: true, order: 0, mtime: now, seq: ++d.seq };
-    const token = randHex(24); d.sessions[token] = id;
+    const token = randHex(24); d.sessions[token] = id; d.cookie = token;
     this.save(d);
     return { token, user: pubUser(d.users[id])! };
   }
@@ -122,11 +124,16 @@ export class LocalServer implements ServerAdapter {
     const u = Object.values(this.db().users).find(x => x.email === email);
     const hash = u ? await pbkdf2(password, u.salt) : await pbkdf2(password, randHex(16));
     if (!u || hash !== u.hash) throw apiErr(401, 'Wrong email or password.');
-    const d = this.db(); const token = randHex(24); d.sessions[token] = u.id; this.save(d);
+    const d = this.db(); const token = randHex(24); d.sessions[token] = u.id; d.cookie = token; this.save(d);
     return { token, user: pubUser(u)! };
   }
 
-  async logout(token: string) { const d = this.db(); delete d.sessions[token]; this.save(d); }
+  async logout(token: string) {
+    const d = this.db(), t = token || d.cookie || '';
+    delete d.sessions[t];
+    if (d.cookie === t) delete d.cookie;
+    this.save(d);
+  }
 
   async findUser(token: string, email: string) {
     await this.lat(); const d = this.db(); this.auth(d, token);
@@ -287,9 +294,9 @@ export class LocalServer implements ServerAdapter {
   }
 
   subscribe(token: string, on: { needSync(): void; sessionGone(): void }) {
-    const me = this.db().sessions[token];
+    const tok = token || this.db().cookie || '', me = this.db().sessions[tok];
     const onMsg = (e: MessageEvent) => { if (e.data?.type === 'needSync' && me && e.data.users.includes(me)) on.needSync(); };
-    const onStorage = (e: StorageEvent) => { if (e.key === SRV_KEY && !this.db().sessions[token]) on.sessionGone(); };
+    const onStorage = (e: StorageEvent) => { if (e.key === SRV_KEY && !this.db().sessions[tok]) on.sessionGone(); };
     this.chan?.addEventListener('message', onMsg);
     addEventListener('storage', onStorage);
     return () => { this.chan?.removeEventListener('message', onMsg); removeEventListener('storage', onStorage); };

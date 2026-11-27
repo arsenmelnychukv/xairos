@@ -55,7 +55,6 @@ export async function startSession(res: Session, isNew: boolean) {
 
 async function endSession(erase: boolean) {
   await closeLocal(erase);
-  try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
   setSession(null); clearDb(); ui.sel = null;
   subscribeSync();
   $('#rem-stack').innerHTML = '';
@@ -63,7 +62,7 @@ async function endSession(erase: boolean) {
 
 export async function signOut(expired: boolean) {
   if (!expired) { await doSync(); await disablePush(true); try { await server.logout(session!.token); } catch { /* ignore */ } }
-  if (lsGet<Session>(SESSION_KEY)?.token === session?.token) lsDel(SESSION_KEY);
+  if (lsGet<Session>(SESSION_KEY)?.user.id === session?.user.id) lsDel(SESSION_KEY);
   // An expired session keeps local data: signing in again pushes the queued edits.
   await endSession(!expired);
   renderAuth('signin', expired ? 'Please sign in again.' : '');
@@ -87,7 +86,7 @@ export function deleteAccountDialog(anchor: Element) {
     catch (e) { toast((e as Error).message); check(); return; }
     closePop();
     await disablePush(true);
-    if (lsGet<Session>(SESSION_KEY)?.token === session?.token) lsDel(SESSION_KEY);
+    if (lsGet<Session>(SESSION_KEY)?.user.id === session?.user.id) lsDel(SESSION_KEY);
     await endSession(true);
     renderAuth('signin', 'Your account was deleted.');
   };

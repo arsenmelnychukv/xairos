@@ -1,14 +1,30 @@
 /// <reference path="../pb_data/types.d.ts" />
 // xairos API routes (ROADMAP.md §3). Logic lives in xairos_lib.js.
 
+// The web app's session cookie (see cookieAuth). Runs after PocketBase reads Authorization.
+routerUse((e) => {
+  require(`${__hooks}/xairos_lib.js`).cookieAuth(e);
+  return e.next();
+});
+
 routerAdd("POST", "/api/xairos/signup", (e) => {
   const k = require(`${__hooks}/xairos_lib.js`);
-  return e.json(200, k.signup(e.app, e.requestInfo().body));
+  const s = k.signup(e.app, e.requestInfo().body);
+  k.setSessionCookie(e, s.token);
+  return e.json(200, s);
 });
 
 routerAdd("POST", "/api/xairos/login", (e) => {
   const k = require(`${__hooks}/xairos_lib.js`);
-  return e.json(200, k.login(e.app, e.requestInfo().body));
+  const s = k.login(e.app, e.requestInfo().body);
+  k.setSessionCookie(e, s.token);
+  return e.json(200, s);
+});
+
+// Sign out of the web app: drop the session cookie. No auth needed, so an expired session can leave too.
+routerAdd("POST", "/api/xairos/logout", (e) => {
+  require(`${__hooks}/xairos_lib.js`).clearSessionCookie(e);
+  return e.noContent(204);
 });
 
 routerAdd("GET", "/api/xairos/sync", (e) => {
@@ -38,6 +54,7 @@ routerAdd("POST", "/api/xairos/lists/{id}/leave", (e) => {
 routerAdd("POST", "/api/xairos/account/delete", (e) => {
   const k = require(`${__hooks}/xairos_lib.js`);
   k.deleteAccount(e.app, e.auth.id, e.requestInfo().body);
+  k.clearSessionCookie(e);
   return e.noContent(204);
 }, $apis.requireAuth("users"));
 

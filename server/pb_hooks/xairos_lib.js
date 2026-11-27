@@ -809,10 +809,36 @@ function habitCheck(app, me, id, body) {
   return Object.assign(res, { message });
 }
 
+// ---- Browser session cookie (p0-auth-hardening#01) ----
+// The web app's token lives in an httpOnly cookie, never in browser storage. The cookie only
+// counts when the request names its user in X-xairos-User: a cross-site form or link cannot
+// set that header (CSRF), and a tab still signed in as someone else cannot use a newer login.
+// API clients and Shortcuts keep sending Authorization headers, which this never touches.
+const SESSION_COOKIE = "xairos_session";
+
+function setSessionCookie(e, token) {
+  e.setCookie(new Cookie({
+    name: SESSION_COOKIE, value: token, path: "/", httpOnly: true, secure: true, sameSite: 3, // 3 = Strict
+    maxAge: token ? e.app.findCollectionByNameOrId("users").authToken.duration : -1,
+  }));
+}
+const clearSessionCookie = (e) => setSessionCookie(e, "");
+
+/** Global middleware: sign the request in from the cookie when it has no Authorization. */
+function cookieAuth(e) {
+  if (e.auth || e.request.header.get("Authorization")) return;
+  const want = e.request.header.get("X-xairos-User");
+  if (!want) return;
+  let r;
+  try { r = e.app.findAuthRecordByToken(e.request.cookie(SESSION_COOKIE).value, "auth"); } catch (_) { return; }
+  if (r && r.id === want && r.collection().name === "users") e.auth = r;
+}
+
 module.exports = {
   signup, login, pull, push, leaveList, findUserByEmail, pubUser,
   vapidPublic, pushSubscribe, pushUnsubscribe, requireNotifier, notifierChanges, pushGone,
   googleConfig, googleStatus, googleAuthUrl, googleFinish, googleDisconnect, googleEvents, googleLinks, googleUpdate,
   listTokens, createToken, revokeToken, tokenUser, quickAdd, habitList, habitCheck,
   pushAction, purgeTrash, deleteAccount,
+  setSessionCookie, clearSessionCookie, cookieAuth,
 };

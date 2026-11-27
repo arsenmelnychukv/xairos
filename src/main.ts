@@ -4,7 +4,7 @@ import '@fontsource-variable/martian-mono/wght.css';
 import './ui/tokens.css';
 import './style.css';
 import { $ } from './lib/util';
-import { flushLocal, loadLocal, saveSession, session } from './store';
+import { SESSION_KEY, flushLocal, loadLocal, saveSession, session } from './store';
 import { initApp, readHash } from './app';
 import { doSync, initSync, subscribeSync } from './sync/engine';
 import { applyTheme } from './ui/theme';
@@ -28,6 +28,8 @@ applyTheme();
 // Write pending changes before the page is hidden or closed (mobile kills background tabs).
 addEventListener('pagehide', () => { flushLocal(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushLocal(); });
+// One session per browser: a sign-in or sign-out in another tab switches this tab too.
+addEventListener('storage', e => { if (e.key === SESSION_KEY) location.reload(); });
 
 async function boot() {
   if (!session) return renderAuth('signin');
