@@ -26,7 +26,7 @@ const HOUR_PX = 48;
 const PX_PER_MIN = HOUR_PX / 60;
 
 /** A task's event colour as a full CSS colour: high priority red, the default list orchid, else its list hue. */
-const color = (t: Task) => t.priority === 5 ? 'var(--prio-high)' : (S.lists[t.listId]?.color || COLORS[7]) === COLORS[7] ? 'var(--accent)' : `rgb(${listColor(t.listId)})`;
+export const color = (t: Task) => t.priority === 5 ? 'var(--prio-high)' : (S.lists[t.listId]?.color || COLORS[7]) === COLORS[7] ? 'var(--accent)' : `rgb(${listColor(t.listId)})`;
 const anchor = () => ui.calDate || todayD();
 const yearSuffix = (d: Date) => (d.getFullYear() === todayD().getFullYear() ? '' : `, ${d.getFullYear()}`);
 

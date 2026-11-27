@@ -287,6 +287,15 @@ describe.skipIf(!pbUrl)('notification buttons', () => {
     expect(ts.find(x => x.repeatOf === 'r-' + id)).toMatchObject({ done: true, due: '2026-11-07', repeat: null });
   });
 
+  it('Complete moves a repeating task\'s start date with it, so the span keeps its length', async () => {
+    const { a, inbox, id } = await setup();
+    await srv.push(a.token, { tasks: [task({ id: 's-' + id, listId: inbox, start: '2026-11-05', due: '2026-11-07', repeat: { freq: 'weekly', interval: 1, byDay: [6] }, createdBy: a.user.id, mtime: 1 } as Partial<Task>)] });
+    expect((await act(actToken(pushEnv.secret, 'task', 's-' + id, a.user.id), 'complete')).status).toBe(200);
+    const t = (await pulled(a.token)).tasks.find(x => x.id === 's-' + id)!;
+    expect(t).toMatchObject({ due: '2026-11-14', start: '2026-11-12' });
+    expect(t.fm!.start).toBeGreaterThan(1);
+  });
+
   it('Complete on two devices moves a repeating task once', async () => {
     const { a, inbox, id } = await setup();
     await srv.push(a.token, { tasks: [task({ id: 'd-' + id, listId: inbox, due: '2026-11-07', repeat: { freq: 'daily', interval: 1 }, createdBy: a.user.id, mtime: 1 })] });

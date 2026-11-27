@@ -8,6 +8,7 @@ import { SMART_KEYS, renderSide } from './views/side';
 import { renderTasks } from './views/tasks';
 import { renderDetail } from './views/detail';
 import { renderCalendar, setView } from './views/calendar';
+import { renderTimeline } from './views/timeline';
 import { applyTheme } from './ui/theme';
 import { renderMatrix } from './views/matrix';
 import { renderFocus } from './views/focus';
@@ -16,7 +17,7 @@ import { renderHabitDetail } from './views/habit-detail';
 import { renderSearch } from './views/search';
 
 const VIEWS: Record<Route, () => void> = {
-  tasks: renderTasks, calendar: renderCalendar, matrix: renderMatrix, focus: renderFocus, habits: () => (ui.habit ? renderHabitDetail(ui.habit) : renderHabits()), search: renderSearch,
+  tasks: renderTasks, calendar: renderCalendar, timeline: renderTimeline, matrix: renderMatrix, focus: renderFocus, habits: () => (ui.habit ? renderHabitDetail(ui.habit) : renderHabits()), search: renderSearch,
 };
 
 export function render() {

@@ -300,5 +300,16 @@ function parseQuick(raw, today = todayD()) {
 	});
 	return out;
 }
+// src/timeline.ts
+/** Whole days from `a` to `b` (negative when `b` is earlier). Rounded, so DST days count as one. */
+var daysBetween = (a, b) => Math.round((parseYmd(b).getTime() - parseYmd(a).getTime()) / 864e5);
+/** A start date kept only while it is on or before the due date. */
+var fitStart = (start, due) => start && due && start <= due ? start : null;
+/** When a repeating task moves from `oldDue` to `newDue`, its start moves by as many days, so the span keeps its length. */
+function shiftStart(start, oldDue, newDue) {
+	if (!start) return null;
+	return fitStart(ymd(addDays(parseYmd(start), daysBetween(oldDue, newDue))), newDue);
+}
 exports.advanceRepeat = advanceRepeat;
 exports.parseQuick = parseQuick;
+exports.shiftStart = shiftStart;

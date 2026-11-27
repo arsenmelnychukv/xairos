@@ -13,6 +13,7 @@ import { LocalStore } from './persist/idb';
 import { dueClass, fmtDue } from './lib/dates';
 import { pinnedTz, tzCity, when } from './lib/tz';
 import { migrateLocalStorage } from './lib/rename';
+import { fitStart, type TlRange } from './timeline';
 
 // Before anything below reads localStorage: move keys saved under the old app name.
 migrateLocalStorage();
@@ -56,6 +57,8 @@ export interface Prefs {
   /** 1 = weeks start Monday, 0 = Sunday. */
   weekStart: number;
   calView: 'month' | 'week' | 'day';
+  /** Timeline range. Unset: week. Per device. */
+  tlRange?: TlRange;
   /** Board (true) or list view, per sidebar key. Unset: list. (`kanban` is the old global switch, no longer read.) */
   boards?: Record<string, boolean>;
   /** Pomo lengths; see src/focus.ts. Per device. */
@@ -66,12 +69,14 @@ export interface Prefs {
 export const prefs: Prefs = Object.assign({ theme: 'system', kanban: false, closed: {}, sideClosed: {}, weekStart: 1, calView: 'month' }, lsGet('xairos.prefs') || {});
 export const savePrefs = () => lsSet('xairos.prefs', prefs);
 
-export type Route = 'tasks' | 'calendar' | 'matrix' | 'focus' | 'habits' | 'search';
+export type Route = 'tasks' | 'calendar' | 'timeline' | 'matrix' | 'focus' | 'habits' | 'search';
 export const ui = {
   route: 'tasks' as Route, listKey: 'today', sel: null as string | null, query: '',
   sideOpen: false, pending: false,
   /** The day the calendar shows (its month, week or day). null = today. */
   calDate: null as Date | null,
+  /** The day the timeline's range is around. null = today. */
+  tlDate: null as Date | null,
   /** The habit whose detail page is open (#/habits/<id>), and the year its heatmap shows (null = this year). */
   habit: null as string | null, habitYear: null as number | null,
 };
@@ -125,7 +130,11 @@ export function upd<K extends EntityType>(type: K, obj: EntityMap[K]) {
   markDirty(S, type, obj);
   saveLocal(); scheduleSyncFn();
 }
-export const touch = (t: Task) => upd('tasks', t);
+/** Save a task edit. A start date that is now after the due date, or has no due date, is cleared. */
+export const touch = (t: Task) => {
+  if (t.start) t.start = fitStart(t.start, t.due);
+  upd('tasks', t);
+};
 
 /* ---------- accessors ---------- */
 export const me = () => sess().user.id;

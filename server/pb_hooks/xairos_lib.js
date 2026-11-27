@@ -775,7 +775,8 @@ function pushAction(app, body) {
     // The token names the due it was sent for: a repeating task that moved on was completed already.
     if (t.done || ("d" in p && t.due !== p.d)) return { ok: true, message: "Already completed." };
     const x = clone(t), now = Date.now();
-    const r = t.repeat && t.due ? require(`${__hooks}/xairos_parse.js`).advanceRepeat(t.repeat, t.due, today) : null;
+    const lib = require(`${__hooks}/xairos_parse.js`);
+    const r = t.repeat && t.due ? lib.advanceRepeat(t.repeat, t.due, today) : null;
     if (!r || r.finished) {
       Object.assign(x, { done: true, doneAt: now, snooze: null });
       stampServer("tasks", x, ["done", "doneAt", "snooze"]);
@@ -786,7 +787,9 @@ function pushAction(app, body) {
       delete copy.fm; delete copy.seq; delete copy.prevListId;
       out.push(copy);
       Object.assign(x, { due: r.next, snooze: null, items: (t.items || []).map((i) => Object.assign({}, i, { done: false })), repeat: Object.assign({}, t.repeat, { done: (t.repeat.done || 0) + 1 }) });
-      stampServer("tasks", x, ["due", "snooze", "items", "repeat"]);
+      const fields = ["due", "snooze", "items", "repeat"];
+      if (t.start) { x.start = lib.shiftStart(t.start, t.due, r.next); fields.push("start"); }
+      stampServer("tasks", x, fields);
       message = "Completed. Next: " + r.next + ".";
     }
     out.push(x);

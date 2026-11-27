@@ -39,6 +39,7 @@ export function refreshSyncBtn() { const b = $('#sync-btn'); if (b) updateSyncBt
 /** The views the rail shows, with their single-key shortcut. The app's key handler and the palette read this too. */
 export const NAV: { route: Route; name: string; icon: string; hash: string; key?: string }[] = [
   { route: 'tasks', name: 'Tasks', icon: I.tasks, hash: '#/tasks/today', key: '1' }, { route: 'calendar', name: 'Calendar', icon: I.cal, hash: '#/calendar', key: '2' },
+  { route: 'timeline', name: 'Timeline', icon: I.bars, hash: '#/timeline', key: '6' },
   { route: 'matrix', name: 'Eisenhower Matrix', icon: I.matrix, hash: '#/matrix', key: '3' }, { route: 'focus', name: 'Focus', icon: I.focus, hash: '#/focus', key: '4' },
   { route: 'habits', name: 'Habit Tracker', icon: I.habit, hash: '#/habits', key: '5' }, { route: 'search', name: 'Search', icon: I.search, hash: '#/search', key: '/' },
 ];
@@ -71,6 +72,7 @@ function accountMenu(anchor: Element) {
     ${server.webPush ? `<div class="mi" data-a="digest">${I.bell}Daily digest<span class="kbd">${digestSetting()?.on ? esc(digestSetting()!.time) : 'Off'}</span></div>` : ''}
     ${server.google ? `<div class="mi" data-a="google">${I.cal}Google Calendar<span class="kbd">${googleStatus()?.connected ? (googleStatus()!.error ? 'Error' : 'On') : 'Off'}</span></div>` : ''}
     ${server.tokens ? `<div class="mi" data-a="shortcuts">${I.plus}Apple Shortcuts</div>` : ''}
+    ${matchMedia('(max-width:760px)').matches ? `<div class="mi" data-a="theme">${isDark() ? I.sun : I.moon}Theme<span class="kbd">${prefs.theme[0]!.toUpperCase() + prefs.theme.slice(1)}</span></div>` : ''}
     <div class="mi" data-a="week">${I.cal}Week starts on<span class="kbd">${prefs.weekStart === 1 ? 'Monday' : 'Sunday'}</span></div>
     <div class="mi" data-a="export">${I.inbox}Export…</div>
     <div class="mi" data-a="import">${I.plus}Import backup</div>
@@ -93,6 +95,7 @@ function accountMenu(anchor: Element) {
     if (a === 'digest') digestPanel(anchor);
     if (a === 'google') googleMenu(anchor);
     if (a === 'shortcuts') shortcutsPanel(anchor);
+    if (a === 'theme') themeMenu(anchor);
     if (a === 'week') { prefs.weekStart = prefs.weekStart === 1 ? 0 : 1; savePrefs(); render(); refreshPush(); }
     if (a === 'export') menu(anchor, [
       ['Full backup (JSON)', exportBackup],

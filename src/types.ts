@@ -37,6 +37,8 @@ export interface Task extends Entity {
   listId: string;
   prevListId?: string | null;
   due: Ymd | null;
+  /** First day of the task's span on the timeline, on or before `due`. Display only. */
+  start?: Ymd | null;
   time: string | null;
   priority: number;
   tags: string[];

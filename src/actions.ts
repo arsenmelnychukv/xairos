@@ -3,6 +3,7 @@ import type { Task } from './types';
 import { $, clone, uid } from './lib/util';
 import { TODAY, fmtDue, nextMonday, tomorrow } from './lib/dates';
 import { advanceRepeat } from './recurrence';
+import { shiftStart } from './timeline';
 import { S, canWrite, dueText, listName, ord, peopleOf, prefs, touch, ui } from './store';
 import { menu } from './ui/popover';
 import { toast } from './ui/toast';
@@ -39,6 +40,7 @@ function completeRepeating(t: Task, rowEl?: Element | null) {
   if (finished) { Object.assign(t, { done: true, doneAt: Date.now(), snooze: null }); touch(t); animateOut(rowEl); toast('Completed — last occurrence'); return; }
   const copy: Task = { ...clone(t), id: uid(), done: true, doneAt: Date.now(), repeat: null, reminders: [], snooze: null, repeatOf: t.id, created: Date.now(), order: Date.now() };
   touch(copy);
+  if (t.start) t.start = shiftStart(t.start, t.due!, next);
   Object.assign(t, { due: next, snooze: null, items: (t.items || []).map(i => ({ ...i, done: false })), repeat: { ...r, done: (r.done || 0) + 1 } });
   touch(t); dismissReminder(t.id);
   animateOut(rowEl);

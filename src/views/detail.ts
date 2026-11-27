@@ -1,6 +1,6 @@
 import type { RepeatRule, Task } from '../types';
 import { $, esc, uid } from '../lib/util';
-import { DOW, MON, addDays, fmtTime, nextMonday, parseYmd, todayD, ymd } from '../lib/dates';
+import { DOW, MON, addDays, fmtDue, fmtTime, nextMonday, parseYmd, todayD, ymd } from '../lib/dates';
 import { allZones, deviceTz, tzCity, when } from '../lib/tz';
 import { firstOccurrence, repeatLabel } from '../recurrence';
 import { trashDaysLeft, trashedAt } from '../lib/trash';
@@ -14,6 +14,7 @@ import { askNotify } from './reminders';
 import { MAX_REMINDERS, remLabel } from '../reminders';
 import { focusedOn } from './focus';
 import { fmtMins } from '../focus';
+import { fitStart } from '../timeline';
 
 import { render } from '../app';
 
@@ -24,7 +25,7 @@ const small = (svg: string) => svg.replace('<svg', '<svg style="width:14px;heigh
 export function renderDetail() {
   const pane = $('#detail');
   const t = ui.sel ? S.tasks[ui.sel] : undefined;
-  const showPane = ['tasks', 'calendar', 'matrix', 'search'].includes(ui.route);
+  const showPane = ['tasks', 'calendar', 'timeline', 'matrix', 'search'].includes(ui.route);
   if (!showPane || (!t && innerWidth <= 1100)) { pane.classList.add('hidden'); return; }
   pane.classList.remove('hidden');
   if (!t) { pane.innerHTML = `<div class="d-empty">${I.tasks}<span>Click a task title to view details</span></div>`; return; }
@@ -47,6 +48,7 @@ export function renderDetail() {
       <div class="d-tt"><button class="cb ${t.done ? 'on' : ''}" id="d-cb" aria-label="Complete" ${ro ? 'disabled' : ''}>${I.check}</button>
         <textarea class="d-title" id="d-title" rows="1" placeholder="What would you like to do?" ${ro ? 'disabled' : ''}>${esc(t.title)}</textarea></div>
       <div class="props">
+        ${t.due ? `<button class="prop" id="d-start" ${ro ? 'disabled' : ''}>${I.bars}<span class="k">Start</span><span class="v ${fitStart(t.start, t.due) ? 'set' : 'none'}">${fitStart(t.start, t.due) ? fmtDue(t.start!) : 'Start date'}</span></button>` : ''}
         <button class="prop" id="d-date" ${ro ? 'disabled' : ''}>${I.cal}<span class="k">Due</span><span class="v ${t.due ? (dueCls(t) === 'late' ? 'late' : 'set') : 'none'}">${dueTxt}${t.repeat ? small(I.repeat) : ''}</span></button>
         <button class="prop" id="d-flag" ${ro ? 'disabled' : ''}><span class="flag ${p ? 'p' + p : ''}">${p ? I.flagf : I.flag}</span><span class="k">Priority</span><span class="v">${p ? `<span class="pm p${p}" aria-hidden="true"></span>` : ''}${PRIO[p || 0] || 'None'}</span></button>
         <button class="prop" id="d-list" ${ro ? 'disabled' : ''}>${I.tag}<span class="k">List</span><span class="v"><span class="dot" style="background:rgb(${listColor(t.listId)})"></span>${esc(listName(t.listId))}</span></button>
@@ -83,6 +85,7 @@ export function renderDetail() {
     [`<span class="flag p1">${I.flagf}</span>Low`, () => setP(1)], [`<span class="flag">${I.flag}</span>None`, () => setP(0)],
   ], true);
   $('#d-date').onclick = e => datePicker(e.currentTarget as Element, t);
+  $('#d-start')?.addEventListener('click', e => startPicker(e.currentTarget as Element, t));
   $('#d-rem')?.addEventListener('click', e => datePicker(e.currentTarget as Element, t));
   const as = $('#d-assign');
   if (as) as.onclick = e => menu(e.currentTarget as Element, [
@@ -126,6 +129,30 @@ function lengthsFor(cur: number): [number, string][] {
   if (LENGTHS.some(([m]) => m === cur)) return LENGTHS;
   const lab = cur >= 60 ? `${Math.floor(cur / 60)} h ${cur % 60 ? (cur % 60) + ' min' : ''}`.trim() : `${cur} min`;
   return [...LENGTHS, [cur, lab] as [number, string]].sort((a, b) => a[0] - b[0]);
+}
+
+/** Start date picker: on or before the due date, or none. */
+function startPicker(anchor: Element, t: Task) {
+  const p = popover(anchor, `
+    <div class="fld"><span class="lab">Start</span><input type="date" id="sp-d" value="${esc(fitStart(t.start, t.due) || '')}" max="${esc(t.due)}" aria-describedby="sp-err"></div>
+    <div class="fld"><span class="lab"></span><span class="err" id="sp-err" role="alert"></span></div>
+    <div class="btns"><button class="btn sec" data-clear>Clear</button><button class="btn sec" data-x>Cancel</button><button class="btn pri" data-ok>OK</button></div>`, 280);
+  const inp = $<HTMLInputElement>('#sp-d', p), err = $('#sp-err', p);
+  // Focus goes back to the Start field (re-rendered by save) so keyboard users keep their place.
+  const back = () => $<HTMLElement>('#d-start')?.focus();
+  const save = (start: string | null) => { touch(Object.assign(t, { start })); closePop(); render(); back(); };
+  const ok = () => {
+    const v = inp.value || null;
+    if (v && v > t.due!) { err.textContent = 'Start must be on or before the due date'; inp.focus(); return; }
+    save(v);
+  };
+  inp.oninput = () => { err.textContent = ''; };
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+  $('[data-ok]', p).onclick = ok;
+  $('[data-clear]', p).onclick = () => save(null);
+  $('[data-x]', p).onclick = () => { closePop(); back(); };
+  p.addEventListener('keydown', e => { if (e.key === 'Escape') { closePop(); back(); } });
+  inp.focus();
 }
 
 /** Date, time, reminder and repeat picker. */
