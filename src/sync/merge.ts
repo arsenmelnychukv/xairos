@@ -9,8 +9,8 @@ import { clone } from '../lib/util';
 import { changedPaths, copyPaths, mergeEntity, stampChanges } from './fields';
 
 export const emptyDb = (): ClientDb => ({
-  lists: {}, tasks: {}, habits: {}, focus: {}, users: {}, checkpoint: 0,
-  dirty: { lists: {}, tasks: {}, habits: {}, focus: {} },
+  lists: {}, tasks: {}, habits: {}, focus: {}, searches: {}, users: {}, checkpoint: 0,
+  dirty: { lists: {}, tasks: {}, habits: {}, focus: {}, searches: {} },
 });
 
 /**
@@ -83,7 +83,7 @@ export function applyPull(db: ClientDb, p: PullResult): void {
   }
   for (const type of TYPES) {
     const table = db[type] as Record<string, AnyEntity>;
-    for (const e of p[type] as AnyEntity[]) {
+    for (const e of (p[type] || []) as AnyEntity[]) {
       const local = table[e.id];
       const dirty = !!db.dirty[type][e.id];
       // A bare tombstone ({id, removed}) means "no longer visible to you", not an edit.

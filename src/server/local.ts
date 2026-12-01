@@ -4,7 +4,7 @@
  * Every tab of this origin talks to the same "server"; BroadcastChannel
  * plays the role of the WebSocket push ("needSync").
  */
-import type { Changes, Entity, EntityType, FocusRecord, Habit, List, PullResult, PushResult, Session, SyncError, Task, User } from '../types';
+import type { Changes, Entity, EntityType, FocusRecord, Habit, List, PullResult, PushResult, SavedSearch, Session, SyncError, Task, User } from '../types';
 import type { ServerAdapter } from './adapter';
 import { apiErr, clone, lsGet, lsSet, randHex, sleep, uid } from '../lib/util';
 import { mergeEntity, seedStamps } from '../sync/fields';
@@ -25,6 +25,7 @@ interface ServerDb {
   tasks: Record<string, Task & { seq: number }>;
   habits: Record<string, Owned<Habit>>;
   focus: Record<string, Owned<FocusRecord>>;
+  searches: Record<string, Owned<SavedSearch>>;
   revoked: Record<string, { listId: string; seq: number }[]>;
 }
 
@@ -42,6 +43,9 @@ function stampServer(type: EntityType, e: Entity, fields: string[]) {
   e.mtime = at;
   for (const f of fields) e.fm[f] = at;
 }
+/** Types only their owner can read or write. */
+const PRIVATE = ['habits', 'focus', 'searches'] as const;
+type Private = Habit | FocusRecord | SavedSearch;
 const pubUser = (u: StoredUser | undefined): User | null => (u ? { id: u.id, name: u.name, email: u.email } : null);
 
 /**
@@ -73,7 +77,9 @@ export class LocalServer implements ServerAdapter {
     this.chan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('xairos-push') : null;
   }
   private db(): ServerDb {
-    return lsGet<ServerDb>(SRV_KEY) || { seq: 0, users: {}, sessions: {}, lists: {}, tasks: {}, habits: {}, focus: {}, revoked: {} };
+    const d = lsGet<ServerDb>(SRV_KEY) || { seq: 0, users: {}, sessions: {}, lists: {}, tasks: {}, habits: {}, focus: {}, searches: {}, revoked: {} };
+    d.searches ||= {}; // a db saved before saved searches
+    return d;
   }
   private save(d: ServerDb) { lsSet(SRV_KEY, d); }
   private async lat() { if (this.latency) await sleep(this.latency + Math.random() * this.latency); }
@@ -171,7 +177,7 @@ export class LocalServer implements ServerAdapter {
         for (const t of tasks) if (t.assignee === me) { t.assignee = null; stampServer('tasks', t, ['assignee']); t.seq = ++d.seq; }
       }
     }
-    for (const type of ['habits', 'focus'] as const) for (const [id, x] of Object.entries(d[type])) if (x.ownerId === me) delete d[type][id];
+    for (const type of PRIVATE) for (const [id, x] of Object.entries(d[type])) if (x.ownerId === me) delete d[type][id];
     for (const [tok, uid2] of Object.entries(d.sessions)) if (uid2 === me) delete d.sessions[tok];
     delete d.revoked[me]; delete d.users[me];
     this.save(d); affected.delete(me); this.notify(affected);
@@ -192,7 +198,7 @@ export class LocalServer implements ServerAdapter {
   async pull(token: string, cp: number): Promise<PullResult> {
     await this.lat(); this.purgeTrash(); const d = this.db(); const me = this.auth(d, token);
     const vis = new Set(Object.values(d.lists).filter(l => this.canRead(l, me)).map(l => l.id));
-    const out: PullResult = { checkpoint: d.seq, lists: [], tasks: [], habits: [], focus: [], users: [], revoked: [] };
+    const out: PullResult = { checkpoint: d.seq, lists: [], tasks: [], habits: [], focus: [], searches: [], users: [], revoked: [] };
     for (const l of Object.values(d.lists)) {
       if (l.seq > cp && (vis.has(l.id) || (l.removed && (l.ownerId === me || (l.members || {})[me])))) out.lists.push(l);
     }
@@ -200,8 +206,7 @@ export class LocalServer implements ServerAdapter {
       if (vis.has(t.listId)) out.tasks.push(t);
       else if (t.prevListId && vis.has(t.prevListId)) out.tasks.push({ id: t.id, removed: true } as Task);
     }
-    for (const x of Object.values(d.habits)) if (x.ownerId === me && x.seq > cp) out.habits.push(x);
-    for (const x of Object.values(d.focus)) if (x.ownerId === me && x.seq > cp) out.focus.push(x);
+    for (const type of PRIVATE) for (const x of Object.values(d[type])) if (x.ownerId === me && x.seq > cp) (out[type] as Entity[]).push(x);
     out.revoked = (d.revoked[me] || []).filter(r => r.seq > cp).map(r => r.listId);
     const people = new Set([me]);
     for (const id of vis) this.people(d.lists[id]).forEach(u => people.add(u));
@@ -245,12 +250,12 @@ export class LocalServer implements ServerAdapter {
       this.people(L).forEach(u => affected.add(u));
       if (ex) this.people(d.lists[ex.listId]).forEach(u => affected.add(u));
     }
-    for (const type of ['habits', 'focus'] as const) {
-      const table = d[type] as Record<string, Owned<Habit | FocusRecord>>;
-      for (const inc of (ch[type] || []) as (Habit | FocusRecord)[]) {
+    for (const type of PRIVATE) {
+      const table = d[type] as Record<string, Owned<Private>>;
+      for (const inc of (ch[type] || []) as Private[]) {
         const ex = table[inc.id];
         if (ex && ex.ownerId !== me) { id2error[inc.id] = 'NO_PERMISSION'; continue; }
-        const x = ex ? mergeEntity(type, ex as Habit | FocusRecord, inc) : inc;
+        const x = ex ? mergeEntity(type, ex as Private, inc) : inc;
         table[inc.id] = { ...x, ownerId: me, seq: ++d.seq };
       }
     }

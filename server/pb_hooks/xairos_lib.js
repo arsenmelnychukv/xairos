@@ -3,7 +3,9 @@
 // from xairos.pb.js, because route handlers cannot see file-level code.
 // Mirrors src/server/local.ts; test/contract.test.ts runs against both.
 
-const TYPES = ["lists", "tasks", "habits", "focus"];
+const TYPES = ["lists", "tasks", "habits", "focus", "searches"];
+// Types only their owner can read or write.
+const PRIVATE = ["habits", "focus", "searches"];
 const SEQ_ID = "globalseq000000";
 
 // ---- Per-field merge: plain-JS copy of src/sync/fields.ts (keep in step) ----
@@ -217,7 +219,7 @@ function login(app, body) {
 
 function pull(app, me, cp) {
   cp = Math.max(0, parseInt(cp, 10) || 0);
-  const out = { checkpoint: app.findRecordById("counters", SEQ_ID).getInt("value"), lists: [], tasks: [], habits: [], focus: [], users: [], revoked: [] };
+  const out = { checkpoint: app.findRecordById("counters", SEQ_ID).getInt("value"), lists: [], tasks: [], habits: [], focus: [], searches: [], users: [], revoked: [] };
   const needle = "|" + me + "|";
   const visible = rows(app, "type = 'lists' && removed = false && people ~ {:p}", { p: needle }).map(dataOf).filter((l) => canRead(l, me));
   const vis = {};
@@ -234,7 +236,7 @@ function pull(app, me, cp) {
       else if (t.prevListId && vis[t.prevListId]) out.tasks.push({ id: t.id, removed: true });
     }
   }
-  for (const type of ["habits", "focus"]) out[type] = rows(app, "type = {:t} && owner = {:me} && seq > {:cp}", { t: type, me, cp }).map(dataOf);
+  for (const type of PRIVATE) out[type] = rows(app, "type = {:t} && owner = {:me} && seq > {:cp}", { t: type, me, cp }).map(dataOf);
   out.revoked = app.findRecordsByFilter("revoked", "user = {:me} && seq > {:cp}", "seq", 0, 0, { me, cp }).filter(Boolean).map((r) => r.getString("listId"));
   const ppl = {}; ppl[me] = true;
   for (const l of visible) for (const u of people(l)) ppl[u] = true;
@@ -288,7 +290,7 @@ function push(app, me, ch) {
       putRow(tx, "tasks", rec, Object.assign({}, t, { prevListId, seq: c.next() }));
       touch(people(L)); if (fromL) touch(people(fromL));
     }
-    for (const type of ["habits", "focus"]) for (const inc of ch[type] || []) {
+    for (const type of PRIVATE) for (const inc of ch[type] || []) {
       const { rec, obj: ex } = getRow(tx, type, inc.id);
       if (ex && ex.ownerId !== me) { id2error[inc.id] = "NO_PERMISSION"; continue; }
       const x = ex ? mergeEntity(type, ex, inc) : inc;
@@ -681,7 +683,7 @@ function deleteAccount(app, me, body) {
         }
       }
     }
-    for (const rec of rows(tx, "(type = 'habits' || type = 'focus') && owner = {:me}", { me })) tx.delete(rec);
+    for (const rec of rows(tx, "(type = 'habits' || type = 'focus' || type = 'searches') && owner = {:me}", { me })) tx.delete(rec);
     for (const col of ["push_subs", "api_tokens", "revoked", "google_links"]) {
       for (const rec of tx.findRecordsByFilter(col, "user = {:u}", "", 0, 0, { u: me }).filter(Boolean)) tx.delete(rec);
     }

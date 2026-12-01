@@ -290,6 +290,40 @@ describe.each(backends)('%s contract', (_name, make, purge, habitApi, browser) =
     expect((await srv.push(b.token, { habits: [{ id: h1, name: 'Mine', color: '0,0,0', checks: {}, order: 0, created: 1, mtime: 9 }] })).id2error).toEqual({ [h1]: 'NO_PERMISSION' });
   });
 
+  it('saved searches: create, pull, per-field merge across devices, delete, owner only', async () => {
+    const s1 = ids('s1');
+    const ss = { id: s1, name: 'Urgent', filter: { priority: [5], lists: ['gone'] }, text: 'call', order: 0 };
+    // Device 1 creates it; device 2 pulls it.
+    const d1 = emptyDb(), d2 = emptyDb();
+    markDirty(d1, 'searches', structuredClone(ss), 1000);
+    expect((await srv.push(a.token, collectChanges(d1).changes)).id2error).toEqual({});
+    d1.dirty.searches = {};
+    const first = await srv.pull(a.token, 0);
+    applyPull(d1, structuredClone(first));
+    applyPull(d2, first);
+    expect(d2.searches[s1]).toMatchObject({ name: 'Urgent', filter: { priority: [5], lists: ['gone'] }, text: 'call', order: 0, ownerId: a.user.id });
+
+    // Offline edits to different fields on each device both survive; the filter merges whole.
+    const x1 = d1.searches[s1]!; x1.name = 'Urgent calls'; markDirty(d1, 'searches', x1, 2000);
+    const x2 = d2.searches[s1]!; x2.filter = { due: ['today'] }; x2.order = 3; markDirty(d2, 'searches', x2, 3000);
+    await srv.push(a.token, collectChanges(d1).changes);
+    await srv.push(a.token, collectChanges(d2).changes);
+    expect((await srv.pull(a.token, 0)).searches.find(x => x.id === s1)).toMatchObject({ name: 'Urgent calls', filter: { due: ['today'] }, text: 'call', order: 3 });
+
+    // Another user can neither read nor write it.
+    expect((await srv.pull(b.token, 0)).searches).toEqual([]);
+    expect((await srv.push(b.token, { searches: [{ ...ss, name: 'Mine', mtime: 9e12 }] })).id2error).toEqual({ [s1]: 'NO_PERMISSION' });
+
+    // Delete: the other device pulls a tombstone and drops it.
+    const d = d1.searches[s1]!; markDirty(d1, 'searches', { ...d, removed: true }, 4000);
+    await srv.push(a.token, collectChanges(d1).changes);
+    const p = await srv.pull(a.token, 0);
+    expect(p.searches.map(x => [x.id, x.name, x.removed])).toEqual([[s1, 'Urgent calls', true]]);
+    d2.dirty.searches = {};
+    applyPull(d2, p);
+    expect(d2.searches[s1]).toBeUndefined();
+  });
+
   it('Trash keeps a task 30 days, then deletes it for good', async () => {
     const inbox = 'inbox-' + a.user.id, old = ids('old'), fresh = ids('fresh'), noStamp = ids('nostamp');
     const t0 = Date.now();

@@ -1,4 +1,5 @@
 /** Shared domain types. Dates are local `YYYY-MM-DD` strings, times `HH:MM` (floating). */
+import type { Filter } from './lib/filter';
 
 export type Ymd = string;
 export type Priority = 0 | 1 | 3 | 5;
@@ -118,12 +119,22 @@ export interface FocusRecord extends Entity {
   ownerId?: string;
 }
 
+/** A Search (filter plus text) saved under a name. Private to its owner. */
+export interface SavedSearch extends Entity {
+  name: string;
+  filter: Filter;
+  /** The search text left after the filter tokens. */
+  text: string;
+  order: number;
+  ownerId?: string;
+}
+
 export interface User { id: string; name: string; email: string }
 export interface Session { token: string; user: User }
 
-export const TYPES = ['lists', 'tasks', 'habits', 'focus'] as const;
+export const TYPES = ['lists', 'tasks', 'habits', 'focus', 'searches'] as const;
 export type EntityType = (typeof TYPES)[number];
-export interface EntityMap { lists: List; tasks: Task; habits: Habit; focus: FocusRecord }
+export interface EntityMap { lists: List; tasks: Task; habits: Habit; focus: FocusRecord; searches: SavedSearch }
 
 /** Dirty entities pushed to the server. */
 export type Changes = { [K in EntityType]: EntityMap[K][] };
@@ -144,6 +155,7 @@ export interface ClientDb {
   tasks: Record<string, Task>;
   habits: Record<string, Habit>;
   focus: Record<string, FocusRecord>;
+  searches: Record<string, SavedSearch>;
   users: Record<string, User>;
   checkpoint: number;
   /** id -> mtime at the moment it was marked dirty. */

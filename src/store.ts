@@ -2,7 +2,7 @@
  * Client state: the signed-in session, the local db (cached per account in
  * IndexedDB), UI state, prefs and read helpers. Views import from here.
  */
-import type { ClientDb, EntityMap, EntityType, List, Session, Task, User } from './types';
+import type { ClientDb, EntityMap, EntityType, List, SavedSearch, Session, Task, User } from './types';
 import { TYPES } from './types';
 import { esc, lsDel, lsGet, lsSet, uid } from './lib/util';
 import { emptyDb, markDirty, rememberAll } from './sync/merge';
@@ -10,11 +10,11 @@ import type { ServerAdapter } from './server/adapter';
 import { LocalServer } from './server/local';
 import { PocketBaseServer } from './server/pocketbase';
 import { LocalStore } from './persist/idb';
-import { dueClass, fmtDue } from './lib/dates';
+import { TODAY, dueClass, fmtDue } from './lib/dates';
 import { pinnedTz, tzCity, when } from './lib/tz';
 import { migrateLocalStorage } from './lib/rename';
 import { fitStart, type TlRange } from './timeline';
-import type { Filter } from './lib/filter';
+import { searchResults, type Filter } from './lib/filter';
 
 // Before anything below reads localStorage: move keys saved under the old app name.
 migrateLocalStorage();
@@ -75,6 +75,8 @@ export const ui = {
   route: 'tasks' as Route, listKey: 'today', sel: null as string | null, query: '',
   /** Search's filter: in memory only, kept across views, lost on reload. */
   filter: {} as Filter,
+  /** The saved search opened in Search, and whether its chips or text changed since. */
+  saved: null as string | null, savedEdited: false,
   sideOpen: false, pending: false,
   /** The day the calendar shows (its month, week or day). null = today. */
   calDate: null as Date | null,
@@ -168,6 +170,13 @@ export const canWrite = (listId: string) => {
   return l.ownerId === me() || (l.members || {})[me()] === 'edit';
 };
 export const isOwner = (listId: string) => S.lists[listId]?.ownerId === me();
+/** A list id that still exists here (the Inbox always does). */
+export const hasList = (id: string) => id === inboxId() || (!!S.lists[id] && !S.lists[id].removed);
+/** Search's results for a filter and text (see searchResults). `prune` drops deleted list ids (saved-search badges); live Search keeps them so its chips and results agree. */
+export const searchHits = (filter: Filter, text: string, prune = true) =>
+  searchResults(live(), filter, text, { today: TODAY(), dueOf, hasList: prune ? hasList : () => true });
+export const savedSearches = (): SavedSearch[] => Object.values(S.searches).filter(x => !x.removed)
+  .sort((a, b) => (a.order || 0) - (b.order || 0) || a.name.localeCompare(b.name));
 export const allTags = () => [...new Set(live().flatMap(t => t.tags || []))].sort();
 export const ord = (t: Task) => t.order ?? t.created;
 export const peopleOf = (l: List | undefined) => (l ? [l.ownerId, ...Object.keys(l.members || {})] : [me()]);

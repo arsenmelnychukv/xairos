@@ -7,7 +7,7 @@ const task = (id: string, o: Partial<Task> = {}): Task => ({
   deleted: false, created: 1, order: 1, repeat: null, reminders: [], snooze: null, assignee: null, createdBy: 'u1', ...o,
 });
 const list = (id: string, o: Partial<List> = {}): List => ({ id, name: id, color: '0,0,0', ownerId: 'u1', members: {}, order: 1, ...o });
-const pull = (o: Partial<PullResult>): PullResult => ({ checkpoint: 10, lists: [], tasks: [], habits: [], focus: [], users: [], revoked: [], ...o });
+const pull = (o: Partial<PullResult>): PullResult => ({ checkpoint: 10, lists: [], tasks: [], habits: [], focus: [], searches: [], users: [], revoked: [], ...o });
 
 describe('markDirty', () => {
   it('stamps a rising mtime and marks dirty', () => {

@@ -70,6 +70,25 @@ export function matchFilter(t: Task, f: Filter, ctx: FilterCtx): boolean {
   return true;
 }
 
+/** Search's text match: title, description or tag. `q` is trimmed and lowercase. */
+export const textHit = (t: { title?: string; desc?: string; tags?: string[] }, q: string) =>
+  (t.title || '').toLowerCase().includes(q) || (t.desc || '').toLowerCase().includes(q) || (t.tags || []).some(g => g.includes(q.replace(/^#/, '')));
+
+/** The filter without list ids that no longer exist. Tags are kept as they are. */
+export const knownLists = (f: Filter, hasList: (id: string) => boolean): Filter =>
+  f.lists?.some(id => !hasList(id)) ? mergeFilter({}, { ...f, lists: f.lists.filter(hasList) }) : f;
+
+/**
+ * The tasks a search finds: text match AND filter. Search, the saved-search
+ * badge and the palette all count with this. Empty text and filter find nothing.
+ */
+export function searchResults<T extends Task>(tasks: T[], filter: Filter, text: string, ctx: FilterCtx & { hasList: (id: string) => boolean }): T[] {
+  const q = text.trim().toLowerCase(), f = knownLists(filter, ctx.hasList), on = !isEmptyFilter(f);
+  if (!q && !on) return [];
+  // With no filter set, text search keeps its old reach (done tasks included).
+  return tasks.filter(t => (!q || textHit(t, q)) && (!on || matchFilter(t, f, ctx)));
+}
+
 const uniq = <T>(a: T[] | undefined, b: T[] | undefined): T[] | undefined =>
   a?.length || b?.length ? [...new Set([...(a || []), ...(b || [])])] : undefined;
 

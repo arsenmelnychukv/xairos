@@ -1,7 +1,9 @@
 import { $, esc } from '../lib/util';
-import { TODAY, fmtDue } from '../lib/dates';
-import { DUE_PRESETS, isEmptyFilter, matchFilter, mergeFilter, takeTokens, type DoneState, type DuePreset, type Filter } from '../lib/filter';
-import { allTags, dueOf, inboxId, listName, live, sortTasks, ui, userLists } from '../store';
+import { fmtDue } from '../lib/dates';
+import { DUE_PRESETS, isEmptyFilter, mergeFilter, takeTokens, type DoneState, type DuePreset, type Filter } from '../lib/filter';
+import { S, allTags, inboxId, listName, searchHits, sortTasks, ui, userLists } from '../store';
+import { renderSide } from './side';
+import { saveChanges, saveNew } from './saved';
 import { I, emptyArt } from '../ui/icons';
 import { closePop, menu, popover, type MenuItem } from '../ui/popover';
 import { bindRows, rowHtml } from './tasks';
@@ -14,8 +16,6 @@ const FIELDS: Field[] = ['due', 'priority', 'lists', 'tags', 'done', 'repeat', '
 
 const listsForQuery = () => [{ id: inboxId(), name: 'Inbox' }, ...userLists()];
 const toggle = <T>(a: T[] | undefined, v: T): T[] => (a?.includes(v) ? a.filter(x => x !== v) : [...(a || []), v]);
-const textHit = (t: { title?: string; desc?: string; tags?: string[] }, q: string) =>
-  (t.title || '').toLowerCase().includes(q) || (t.desc || '').toLowerCase().includes(q) || (t.tags || []).some(g => g.includes(q.replace(/^#/, '')));
 
 function chipText(k: Field, f: Filter): string | null {
   switch (k) {
@@ -35,12 +35,29 @@ function chipText(k: Field, f: Filter): string | null {
 
 export function renderSearch() {
   const main = $('#main');
-  main.innerHTML = `<div class="topbar"><h1>Search</h1></div><div class="content"><label class="search-box">${I.search}<input id="s-in" aria-label="Search tasks" placeholder="Search, or filter: !high #tag ^List due:today" value="${esc(ui.query)}" autocomplete="off"></label><div class="f-row" id="s-f" role="group" aria-label="Filters"></div><div id="s-res"></div></div>`;
+  main.innerHTML = `<div class="topbar"><button class="icon-btn menu-toggle" id="menu-btn" aria-label="Lists">${I.menu}</button><h1 id="s-h">Search</h1></div><div class="content"><label class="search-box">${I.search}<input id="s-in" aria-label="Search tasks" placeholder="Search, or filter: !high #tag ^List due:today" value="${esc(ui.query)}" autocomplete="off"></label><div class="f-row" id="s-f" role="group" aria-label="Filters"></div><div id="s-res"></div></div>`;
   const inp = $<HTMLInputElement>('#s-in'), row = $('#s-f'), res = $('#s-res');
+  $('#menu-btn').onclick = () => { ui.sideOpen = true; renderSide(); };
+
+  /** Any change to chips or text: the opened saved search is now edited (its side row loses the highlight). */
+  const edited = () => { if (ui.saved && !ui.savedEdited) { ui.savedEdited = true; renderSide(); } };
+
+  /** Header and save buttons: "Save" for a plain search, "Save changes" and "Save as new" once a saved one is edited. */
+  const saveBar = () => {
+    const any = !!ui.query.trim() || !isEmptyFilter(ui.filter);
+    if (!any) { ui.saved = null; ui.savedEdited = false; } // clearing everything leaves plain Search
+    const s = ui.saved ? S.searches[ui.saved] : undefined;
+    $('#s-h').innerHTML = s ? `${esc(s.name)}${ui.savedEdited ? '<span class="badge">edited</span>' : ''}` : 'Search';
+    const bar = row.querySelector<HTMLElement>('#s-sv')!, focused = bar.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.sv : null;
+    bar.innerHTML = !any ? '' : !s ? '<button type="button" class="fchip-add" data-sv="new">Save</button>'
+      : ui.savedEdited ? '<button type="button" class="fchip-add" data-sv="changes">Save changes</button><button type="button" class="fchip-add" data-sv="new">Save as new</button>' : '';
+    bar.querySelectorAll<HTMLElement>('[data-sv]').forEach(b => b.onclick = () => (b.dataset.sv === 'changes' ? saveChanges() : saveNew(b)));
+    if (focused) bar.querySelector<HTMLElement>(`[data-sv="${focused}"]`)?.focus();
+  };
 
   /** Set the filter, redraw, and put focus back on `focus` (or Add filter when that chip is gone). */
   const set = (f: Filter, focus?: string) => {
-    ui.filter = mergeFilter({}, f); chips(); results();
+    ui.filter = mergeFilter({}, f); edited(); chips(); results();
     if (focus) (row.querySelector<HTMLElement>(focus) || row.querySelector<HTMLElement>('[data-add]'))?.focus();
   };
 
@@ -49,16 +66,14 @@ export function renderSearch() {
     if (!all && inp.selectionStart !== inp.value.length) return;
     const t = takeTokens(inp.value, all, listsForQuery());
     if (!t) return;
-    inp.value = t.value; ui.filter = mergeFilter(ui.filter, t.filter); chips();
+    inp.value = t.value; ui.filter = mergeFilter(ui.filter, t.filter); edited(); chips();
   };
 
   const results = () => {
-    ui.query = inp.value;
-    const q = ui.query.trim().toLowerCase(), f = ui.filter, on = !isEmptyFilter(f);
+    ui.query = inp.value; saveBar();
+    const q = ui.query.trim().toLowerCase(), on = !isEmptyFilter(ui.filter);
     if (!q && !on) { res.innerHTML = `<div class="empty">${emptyArt}<span>Find anything by title, description or #tag, or add a filter</span></div>`; return; }
-    const ctx = { today: TODAY(), dueOf };
-    // With no filter set, text search keeps its old reach (done tasks included).
-    const hits = live().filter(t => (!q || textHit(t, q)) && (!on || matchFilter(t, f, ctx)));
+    const hits = searchHits(ui.filter, ui.query, false);
     res.innerHTML = hits.length
       ? `<div class="sec-h" style="cursor:default"><span class="n">${hits.length}</span> result${hits.length > 1 ? 's' : ''}</div><div class="search-res">` + sortTasks(hits).map(t => rowHtml(t, { showList: true, q: ui.query.trim() })).join('') + '</div>'
       : `<div class="empty"><span>${q ? `No results for “${esc(ui.query)}”` : 'No tasks match these filters'}</span></div>`;
@@ -126,7 +141,8 @@ export function renderSearch() {
       return `<span class="fchip">${body}<button type="button" class="fchip-x" data-x="${k}" aria-label="Remove filter: ${lab}">${I.close}</button></span>`;
     }).join('')
       + `<button type="button" class="fchip-add" data-add aria-haspopup="menu">${I.plus}Add filter</button>`
-      + (isEmptyFilter(f) ? '' : '<button type="button" class="fchip-clear" data-clear>Clear</button>');
+      + (isEmptyFilter(f) ? '' : '<button type="button" class="fchip-clear" data-clear>Clear</button>')
+      + '<span class="s-sv" id="s-sv"></span>';
     row.querySelectorAll<HTMLElement>('[data-f]').forEach(el => el.onclick = () => fieldMenu(el.dataset.f as Field, el));
     row.querySelectorAll<HTMLElement>('[data-x]').forEach(el => el.onclick = () => {
       const k = el.dataset.x as Field, n: Filter = { ...ui.filter };
@@ -138,7 +154,7 @@ export function renderSearch() {
   }
 
   // Never rewrite the box mid-IME: it cancels composition. keyCode 229 is Safari's composing Enter.
-  inp.oninput = e => { if (!(e as InputEvent).isComposing) take(false); results(); };
+  inp.oninput = e => { edited(); if (!(e as InputEvent).isComposing) take(false); results(); };
   inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { take(true); results(); } };
   chips(); results(); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
 }

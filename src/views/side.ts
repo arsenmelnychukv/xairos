@@ -1,14 +1,16 @@
-import type { List, Task } from '../types';
+import type { List, SavedSearch, Task } from '../types';
 import { $, esc, uid } from '../lib/util';
 import { TODAY, addDays, todayD, ymd } from '../lib/dates';
 import {
   COLORS, S, allTags, tc, dueOf, allTasks, inboxId, isOwner, isShared, listById, listName, live, me, prefs, saveLocal, savePrefs,
-  server, sess, ui, upd, userLists, userName,
+  savedSearches, searchHits, server, sess, ui, upd, userLists, userName,
 } from '../store';
 import { I } from '../ui/icons';
 import { closePop, menu, popover } from '../ui/popover';
 import { toast } from '../ui/toast';
 import { shareDialog } from './share';
+import { openSaved, savedMenu } from './saved';
+import { makeDraggable } from '../ui/dnd';
 import { go, render } from '../app';
 import wmDark from '../../assets/wordmark.svg';
 import wmLight from '../../assets/wordmark-light.svg';
@@ -38,21 +40,30 @@ export function keyTitle(key: string): string {
 
 export function renderSide() {
   const side = $('#side');
-  if (ui.route !== 'tasks') { side.style.display = 'none'; return; }
+  // Search shows the panel too, so saved searches can be opened and highlighted there.
+  if (ui.route !== 'tasks' && ui.route !== 'search') { side.style.display = 'none'; return; }
+  const onKey = (key: string) => ui.route === 'tasks' && ui.listKey === key;
   side.style.display = '';
   side.classList.toggle('open', ui.sideOpen);
   $('#scrim').classList.toggle('on', ui.sideOpen);
   const todayIco = I.today.replace('DD', String(todayD().getDate()));
   const ico = (s: string) => s.replace('<svg', '<svg class="ico"');
   const nav = (key: string, icon: string, name: string, drop = '', cnt = true) =>
-    `<div class="nav-item ${ui.listKey === key ? 'on' : ''}" data-k="${esc(key)}" ${drop}>${icon}<span class="name">${esc(name)}</span>${cnt ? `<span class="cnt">${countFor(key) || ''}</span>` : ''}</div>`;
+    `<div class="nav-item ${onKey(key) ? 'on' : ''}" data-k="${esc(key)}" ${drop}>${icon}<span class="name">${esc(name)}</span>${cnt ? `<span class="cnt">${countFor(key) || ''}</span>` : ''}</div>`;
   const lc = prefs.sideClosed.lists, tagsClosed = prefs.sideClosed.tags;
   const anyShared = Object.values(S.lists).some(l => isShared(l) && !l.removed);
-  const listRow = (l: List) => `<div class="nav-item ${ui.listKey === l.id ? 'on' : ''}" data-k="${l.id}" data-list="${l.id}" data-drop="list" data-v="${l.id}"><span class="dot" style="background:rgb(${tc(l.color)})"></span><span class="name">${esc(l.name)}</span>${isShared(l) ? `<span class="shared" title="${l.ownerId === me() ? 'Shared' : 'Shared by ' + esc(userName(l.ownerId))}">${I.users}</span>` : ''}<span class="cnt">${countFor(l.id) || ''}</span></div>`;
+  const listRow = (l: List) => `<div class="nav-item ${onKey(l.id) ? 'on' : ''}" data-k="${l.id}" data-list="${l.id}" data-drop="list" data-v="${l.id}"><span class="dot" style="background:rgb(${tc(l.color)})"></span><span class="name">${esc(l.name)}</span>${isShared(l) ? `<span class="shared" title="${l.ownerId === me() ? 'Shared' : 'Shared by ' + esc(userName(l.ownerId))}">${I.users}</span>` : ''}<span class="cnt">${countFor(l.id) || ''}</span></div>`;
+  const saved = savedSearches(), sc = prefs.sideClosed.saved;
+  const savedRow = (x: SavedSearch) => {
+    const on = ui.route === 'search' && ui.saved === x.id && !ui.savedEdited, n = searchHits(x.filter || {}, x.text || '').length;
+    return `<div class="nav-item ${on ? 'on' : ''}" data-ss="${esc(x.id)}" data-drop="search" data-v="${esc(x.id)}" tabindex="0" role="button" aria-keyshortcuts="Shift+F10"${on ? ' aria-current="true"' : ''}>${ico(I.search)}<span class="name">${esc(x.name)}</span><span class="cnt">${n || ''}</span></div>`;
+  };
+  const savedHtml = saved.length ? `<div class="side-head ${sc ? 'closed' : ''}"><span class="caret" data-fold="saved" role="button" tabindex="0" aria-expanded="${!sc}">Saved searches ${I.caret}</span></div>${sc ? '' : saved.map(savedRow).join('')}<div class="side-sep"></div>` : '';
   side.innerHTML = `<div class="side-brand"><img class="wm wm-dark" src="${wmDark}" alt="xairos" height="22"><img class="wm wm-light" src="${wmLight}" alt="xairos" height="22"></div><div class="side-scroll">
     ${nav('today', ico(todayIco), 'Today', 'data-drop="smart" data-v="today"')}${nav('tomorrow', ico(I.tomorrow), 'Tomorrow', 'data-drop="smart" data-v="tomorrow"')}${nav('week', ico(I.week), 'Next 7 Days')}${nav(inboxId(), ico(I.inbox), 'Inbox', `data-drop="list" data-v="${inboxId()}"`)}
     ${anyShared ? nav('assigned', ico(I.person), 'Assigned to Me') : ''}
     <div class="side-sep"></div>
+    ${savedHtml}
     <div class="side-head ${lc ? 'closed' : ''}"><span class="caret" data-fold="lists">Lists ${I.caret}</span><button id="add-list" aria-label="Add list">${I.plus}</button></div>
     ${lc ? '' : userLists().map(listRow).join('')}
     <div class="side-head ${tagsClosed ? 'closed' : ''}"><span class="caret" data-fold="tags">Tags ${I.caret}</span></div>
@@ -62,7 +73,18 @@ export function renderSide() {
   </div>`;
   side.querySelectorAll<HTMLElement>('.nav-item[data-k]').forEach(el => el.onclick = () => go('#/tasks/' + encodeURIComponent(el.dataset.k!)));
   side.querySelectorAll<HTMLElement>('[data-list]').forEach(el => el.oncontextmenu = e => { e.preventDefault(); listMenu(el, el.dataset.list!); });
-  side.querySelectorAll<HTMLElement>('[data-fold]').forEach(el => el.onclick = () => { const k = el.dataset.fold!; prefs.sideClosed[k] = !prefs.sideClosed[k]; savePrefs(); renderSide(); });
+  side.querySelectorAll<HTMLElement>('[data-ss]').forEach(el => {
+    const id = el.dataset.ss!;
+    el.onclick = () => openSaved(id);
+    el.oncontextmenu = e => { e.preventDefault(); savedMenu(el, id); };
+    el.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSaved(id); }
+      else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); savedMenu(el, id); }
+    };
+    makeDraggable(el, id, () => savedMenu(el, id));
+  });
+  side.querySelectorAll<HTMLElement>('[data-fold]').forEach(el => el.onclick = () => { const k = el.dataset.fold!; prefs.sideClosed[k] = !prefs.sideClosed[k]; savePrefs(); renderSide(); side.querySelector<HTMLElement>(`[data-fold="${k}"][tabindex]`)?.focus(); });
+  side.querySelectorAll<HTMLElement>('[data-fold][tabindex]').forEach(el => el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } });
   $('#add-list').onclick = e => listDialog(e.currentTarget as Element);
 }
 

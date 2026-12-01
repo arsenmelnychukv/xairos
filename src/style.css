@@ -124,6 +124,9 @@ svg{display:block}
 .drop-over{background:color-mix(in oklab,var(--accent) 9%,transparent)!important;box-shadow:inset 0 0 0 1px var(--accent-line)}
 .row.drop-before{box-shadow:0 -2px 0 var(--accent)}
 .row.drop-after{box-shadow:0 2px 0 var(--accent)}
+.nav-item.drop-before{box-shadow:0 -2px 0 var(--accent)}
+.nav-item.drop-after{box-shadow:0 2px 0 var(--accent)}
+.nav-item:focus-visible,.side-head .caret:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* checkbox */
 /* Checkbox: neutral outline; orchid fill while completing, muted fill once done (G8). Priority lives in .pm */
@@ -254,6 +257,7 @@ svg{display:block}
 .pop .err{font-size:12.5px;color:var(--danger-text);margin:6px 8px}
 .pop .dlg-input{width:calc(100% - 16px);margin:0 8px;border:1px solid var(--line-c);border-radius:var(--radius-sm);padding:8px;background:var(--ground);outline:0;transition:border-color var(--dur-1) var(--ease-out)}
 .pop .dlg-input:focus{border-color:var(--accent-line)}
+.pop .dlg-input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .swatches{display:flex;gap:8px;padding:10px 8px 2px}
 .swatches button{width:20px;height:20px;border-radius:50%;box-shadow:0 0 0 2px transparent}
 .swatches button.on{box-shadow:0 0 0 2px var(--raised),0 0 0 4px currentColor}
@@ -611,6 +615,7 @@ button.hm-c{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none
 .fchip-x:hover{color:var(--text)}
 .fchip-add,.fchip-clear{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:var(--radius-pill);border:1px dashed var(--line-field);color:var(--text-2);font-size:13px;white-space:nowrap;transition:color var(--dur-1) var(--ease-out)}
 .fchip-clear{border-color:transparent}
+.s-sv{display:contents}
 .fchip-add:hover,.fchip-clear:hover{color:var(--text)}
 .fchip button:focus-visible,.fchip-add:focus-visible,.fchip-clear:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inherit;border-radius:2px}

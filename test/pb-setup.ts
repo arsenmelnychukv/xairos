@@ -55,6 +55,26 @@ export default async function setup(project: TestProject) {
     try { if ((await fetch(url + '/api/health')).ok) break; } catch { /* starting */ }
     await new Promise(r => setTimeout(r, 100));
   }
+  await liftApiLimit(url, dir);
   project.provide('pbUrl', url);
   return () => { proc.kill(); rmSync(dir, { recursive: true, force: true }); };
+}
+
+/**
+ * Every test request comes from 127.0.0.1, and the files run in parallel, so the
+ * whole suite can pass PocketBase's general per-IP limit ("/api/", 300 per 10 s).
+ * Lift that one rule on the throwaway server; the xairos rules (login, account
+ * delete, push action) stay as the migrations set them, and test/auth.test.ts checks them.
+ */
+async function liftApiLimit(url: string, dir: string) {
+  const email = 'su@xairos.test', password = randomBytes(12).toString('hex');
+  execSync(`"${bin}" superuser upsert ${email} ${password} --dir "${dir}"`, { stdio: 'ignore' });
+  const auth = await (await fetch(url + '/api/collections/_superusers/auth-with-password', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identity: email, password }),
+  })).json() as { token: string };
+  const h = { Authorization: auth.token, 'Content-Type': 'application/json' };
+  const s = await (await fetch(url + '/api/settings', { headers: h })).json() as { rateLimits: { rules: { label: string; maxRequests: number }[] } };
+  const rules = s.rateLimits.rules.map(r => (r.label === '/api/' ? { ...r, maxRequests: 100000 } : r));
+  const r = await fetch(url + '/api/settings', { method: 'PATCH', headers: h, body: JSON.stringify({ rateLimits: { ...s.rateLimits, rules } }) });
+  if (!r.ok) throw new Error('could not lift the test API rate limit: ' + r.status);
 }

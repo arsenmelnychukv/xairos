@@ -8,7 +8,7 @@ const task = (o: Partial<Task> = {}): Task => ({
   deleted: false, created: 1, order: 1, repeat: null, reminders: [], snooze: null, assignee: null, createdBy: 'u', ...o,
 });
 const habit = (o: Partial<Habit> = {}): Habit => ({ id: 'h', name: 'Run', color: '0,0,0', checks: {}, order: 0, created: 1, ...o });
-const pull = (o: Partial<PullResult>): PullResult => ({ checkpoint: 5, lists: [], tasks: [], habits: [], focus: [], users: [], revoked: [], ...o });
+const pull = (o: Partial<PullResult>): PullResult => ({ checkpoint: 5, lists: [], tasks: [], habits: [], focus: [], searches: [], users: [], revoked: [], ...o });
 
 describe('stampChanges', () => {
   it('stamps only fields that differ from the base', () => {

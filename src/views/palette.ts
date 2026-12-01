@@ -2,7 +2,8 @@
 import { $, esc } from '../lib/util';
 import { matchPalette, type Candidate } from '../lib/palette';
 import { parseQuick } from '../parser';
-import { S, inboxId, live, sortTasks, ui, userLists } from '../store';
+import { S, inboxId, live, savedSearches, sortTasks, ui, userLists } from '../store';
+import { openSaved } from './saved';
 import { closePop } from '../ui/popover';
 import { toast } from '../ui/toast';
 import { go, render } from '../app';
@@ -29,6 +30,7 @@ function candidates(): Row[] {
     const label = keyTitle(key);
     rows.push({ id: 'list-' + key, kind: 'list', label, keywords: ['list'], run: () => go('#/tasks/' + encodeURIComponent(key === inboxId() ? 'inbox' : key)) });
   }
+  for (const x of savedSearches()) rows.push({ id: 'search-' + x.id, kind: 'search', label: x.name, keywords: ['saved search'], run: () => openSaved(x.id) });
   for (const t of sortTasks(live())) rows.push({ id: 'task-' + t.id, kind: 'task', label: t.title || 'Untitled', keywords: t.tags || [], run: () => select(t.id) });
   for (const h of Object.values(S.habits)) if (!h.removed) rows.push({ id: 'habit-' + h.id, kind: 'habit', label: h.name, keywords: ['habit'], run: () => go('#/habits/' + h.id) });
   return rows;

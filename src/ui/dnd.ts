@@ -14,6 +14,7 @@ import { closePop } from './popover';
 import { toast } from './toast';
 import { del, guard, moveTo } from '../actions';
 import { render } from '../app';
+import { dropSaved } from '../views/saved';
 
 let drag: { id: string } | null = null;
 let marked: HTMLElement | null = null;
@@ -44,6 +45,7 @@ function zoneProps(t: Task, zone: HTMLElement | null) {
 }
 
 function handleDrop(z: HTMLElement, after: boolean, id: string) {
+  if (z.dataset.drop === 'search') return dropSaved(id, z.dataset.v!, after);
   const t = S.tasks[id]; if (!t || !guard(t)) return;
   const kind = z.dataset.drop, v = z.dataset.v!;
   if (kind === 'row') {
@@ -82,9 +84,10 @@ function markAt(target: Element | null, y: number): HTMLElement | null {
   lastY = y;
   const z = target?.closest<HTMLElement>('[data-drop]') || null;
   if (z !== marked) clearMark();
-  if (!z || !drag || (z.dataset.drop === 'row' && z.dataset.id === drag.id)) return null;
+  // Saved searches only reorder among themselves; tasks never drop on them.
+  if (!z || !drag || (z.dataset.drop === 'row' && z.dataset.id === drag.id) || !!S.searches[drag.id] !== (z.dataset.drop === 'search') || (z.dataset.drop === 'search' && z.dataset.v === drag.id)) return null;
   marked = z;
-  if (z.dataset.drop === 'row') {
+  if (z.dataset.drop === 'row' || z.dataset.drop === 'search') {
     const r = z.getBoundingClientRect(), after = y > r.top + r.height / 2;
     z.classList.toggle('drop-after', after); z.classList.toggle('drop-before', !after);
   } else z.classList.add('drop-over');

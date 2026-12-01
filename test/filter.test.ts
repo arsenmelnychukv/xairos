@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isEmptyFilter, matchFilter, mergeFilter, parseFilterQuery, takeTokens, type Filter } from '../src/lib/filter';
+import { isEmptyFilter, matchFilter, mergeFilter, parseFilterQuery, searchResults, takeTokens, type Filter } from '../src/lib/filter';
 import { when } from '../src/lib/tz';
 import type { Task } from '../src/types';
 
@@ -133,5 +133,33 @@ describe('takeTokens (search box)', () => {
   it('on Enter, moves every token and keeps the rest as text', () => {
     expect(takeTokens('!med #work due:week report', true, lists)).toEqual({ filter: { priority: [3], tags: ['work'], due: ['week'] }, value: 'report' });
     expect(takeTokens('^Nope due:someday', true, lists)).toBeNull();
+  });
+});
+
+describe('searchResults (Search, saved-search badges and the palette)', () => {
+  // Callers pass live tasks (Trash already left out).
+  const tasks = [
+    task({ id: 'a', title: 'Call Ann', listId: 'L1', priority: 5 }),
+    task({ id: 'b', title: 'Call Bob', listId: 'L2', done: true }),
+    task({ id: 'c', title: 'Buy milk', listId: 'L1', priority: 5, tags: ['shop'] }),
+  ];
+  const c = { ...ctx, hasList: (id: string) => id === 'L1' || id === 'L2' };
+  const ids = (f: Filter, text: string) => searchResults(tasks, f, text, c).map(t => t.id);
+
+  it('nothing set finds nothing', () => expect(ids({}, '  ')).toEqual([]));
+  it('text only matches title, description or tag, done tasks included', () => {
+    expect(ids({}, 'call')).toEqual(['a', 'b']);
+    expect(ids({}, '#shop')).toEqual(['c']);
+  });
+  it('filter only', () => expect(ids({ priority: [5] }, '')).toEqual(['a', 'c']));
+  it('text AND filter (a filter brings back the open-only default)', () => {
+    expect(ids({ lists: ['L1'] }, 'call')).toEqual(['a']);
+    expect(ids({ priority: [0] }, 'call')).toEqual([]);
+  });
+  it('a list id that no longer exists is ignored', () => {
+    expect(ids({ lists: ['gone', 'L2'] }, 'call')).toEqual([]);
+    expect(ids({ lists: ['gone', 'L2'], done: 'any' }, 'call')).toEqual(['b']);
+    // Only missing lists: no list condition left, the rest of the filter still applies.
+    expect(ids({ lists: ['gone'], priority: [5] }, '')).toEqual(['a', 'c']);
   });
 });

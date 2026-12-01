@@ -1,5 +1,5 @@
 /** Command palette matching. Pure: no DOM, store or views. */
-export type Candidate = { id: string; kind: 'command' | 'view' | 'list' | 'task' | 'habit'; label: string; keywords?: string[] };
+export type Candidate = { id: string; kind: 'command' | 'view' | 'list' | 'search' | 'task' | 'habit'; label: string; keywords?: string[] };
 
 /** 0 prefix, 1 word start, 2 substring, null no match. `q` is already lowercase. */
 function score(q: string, text: string): number | null {

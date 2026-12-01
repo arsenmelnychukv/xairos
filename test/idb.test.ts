@@ -63,7 +63,7 @@ describe('LocalStore', () => {
     db.tasks.a = task('a', { seq: 1 });
     db.tasks.b = task('b', { seq: 2 });
     await s.save(db);
-    applyPull(db, { checkpoint: 9, lists: [], tasks: [task('a', { title: 'from server', seq: 8 }), { id: 'b', removed: true } as Task], habits: [], focus: [], users: [], revoked: [] });
+    applyPull(db, { checkpoint: 9, lists: [], tasks: [task('a', { title: 'from server', seq: 8 }), { id: 'b', removed: true } as Task], habits: [], focus: [], searches: [], users: [], revoked: [] });
     await s.save(db);
     s.close();
     const back = await (await LocalStore.open(user)).load();
