@@ -394,7 +394,7 @@ select:focus-visible,.pop .dlg-input:focus-visible,.invite input:focus-visible,.
 .fld .hint{font-size:12px;color:var(--text-3)}
 /* Timeline: a sticky name column, a day area that scrolls sideways, rows at least 44px. */
 .tl-scroll{padding:0;--namew:200px}
-.tl{min-width:calc(var(--namew) + var(--cols) * var(--colw));padding-bottom:24px}
+.tl{--gut:44px;min-width:calc(var(--namew) + 2 * var(--gut) + var(--cols) * var(--colw));padding-bottom:24px}
 .tl-row{display:flex;min-height:max(44px,var(--row));border-bottom:1px solid var(--line-c)}
 .tl-name{position:sticky;left:0;z-index:3;flex:none;width:var(--namew);box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 12px 0 24px;background:var(--ground);border-right:1px solid var(--line-c);font-size:14px;color:var(--text);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .tl-name[data-id]{cursor:pointer;display:block;line-height:max(44px,var(--row))}
@@ -402,7 +402,7 @@ select:focus-visible,.pop .dlg-input:focus-visible,.invite input:focus-visible,.
 .tl-name.on{background:color-mix(in oklab,var(--accent) 9%,var(--ground))}
 .tl-name svg{width:16px;height:16px;flex:none;color:var(--text-3)}
 .tl-name .tt{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.tl-track{position:relative;flex:1;min-width:0;background-image:linear-gradient(to right,var(--line-c) 1px,transparent 1px);background-size:calc(100% / var(--cols)) 100%}
+.tl-track{position:relative;flex:1;min-width:0;margin:0 var(--gut);background-image:linear-gradient(to right,var(--line-c) 1px,transparent 1px);background-size:calc(100% / var(--cols)) 100%}
 .tl-axis{position:sticky;top:0;z-index:4;background:var(--ground)}
 .tl-axis .tl-name{z-index:5}
 .tl-axis .tl-track{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr))}
@@ -441,6 +441,20 @@ select:focus-visible,.pop .dlg-input:focus-visible,.invite input:focus-visible,.
 .tl-rs{display:none}
 @media (max-width:760px){.tl-rs{display:inline}}
 @media (prefers-reduced-motion:reduce){.tl-grp svg,.tl-ghead .tl-name,.tl-bar{transition:none}}
+/* Drag (#07): the bar moves both dates; a handle past each end moves one. Handles are 44px hit areas with a small grip;
+   the tracks' --gut side margins give the handles room at the range edges. */
+.tl-bar[data-drag],.tl-hd{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tl-bar[data-drag]{cursor:grab}
+.tl-bar.dragging{z-index:2;cursor:grabbing}
+body.tl-dragging{cursor:grabbing}
+.tl-hd{position:absolute;top:0;bottom:0;width:44px;z-index:2;cursor:ew-resize}
+.tl-hd.s{transform:translateX(-100%)}
+.tl-hd::before{content:"";position:absolute;top:50%;width:4px;height:18px;margin-top:-9px;border-radius:var(--radius-pill);background:var(--text-2);opacity:0;transition:opacity var(--dur-1) var(--ease-out)}
+.tl-hd.s::before{right:3px}
+.tl-hd.e::before{left:3px}
+.tl-row:hover .tl-hd::before,.tl-track:has(.tl-bar:focus-visible) .tl-hd::before{opacity:1}
+.tl-dragging .tl-hd{visibility:hidden}
+@media (hover:none){.tl-hd::before{opacity:1}}
 @media (max-width:760px){
   .cal-seg span{display:none}
   .cal-seg button{padding:3px 9px}
@@ -458,8 +472,8 @@ select:focus-visible,.pop .dlg-input:focus-visible,.invite input:focus-visible,.
   .topbar:has(#tl-range) h1{font-size:18px}
   #tl-today{padding:0 10px}
   .tl-rl{display:none}
-  /* Bars fill the 46px row less 1px each side: a 44px tap target. */
-  .tl-bar{top:1px;bottom:1px}
+  /* Bars fill the 45px track (46px row less its 1px border) less 1px at the top: a 44px tap target. */
+  .tl-bar{top:1px;bottom:0}
   .tg-hours div{white-space:nowrap;font-size:10.5px;padding-right:6px}
   .tg-gut{font-size:10.5px;padding-right:4px;white-space:nowrap}
   .ev.tchip{padding:0 4px;gap:3px}

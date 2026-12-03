@@ -9,7 +9,7 @@
 import type { FocusRecord, Task, Ymd } from './types';
 import { addDays, parseYmd, ymd } from './lib/dates';
 import { when } from './lib/tz';
-import { DEFAULT_DUR, toMin, weekStartOf } from './calendar';
+import { DEFAULT_DUR, SNAP, clampMin, toMin, weekStartOf } from './calendar';
 
 export type TlRange = 'day' | 'week' | '2week' | 'month';
 export const TL_RANGES: TlRange[] = ['day', 'week', '2week', 'month'];
@@ -103,4 +103,33 @@ export const fitStart = (start: Ymd | null | undefined, due: Ymd | null): Ymd | 
 export function shiftStart(start: Ymd | null | undefined, oldDue: Ymd, newDue: Ymd): Ymd | null {
   if (!start) return null;
   return fitStart(ymd(addDays(parseYmd(start), daysBetween(oldDue, newDue))), newDue);
+}
+
+// ---------- dragging a bar (src/views/timeline.ts) ----------
+
+/** What a drag moves: the whole bar, or only its start or end. */
+export type Part = 'move' | 'start' | 'end';
+
+const plus = (d: Ymd, n: number): Ymd => ymd(addDays(parseYmd(d), n));
+
+/**
+ * A span's dates after dragging `part` by `n` days. An end stops at the other
+ * end, so the start is never after the due date; a span that closes to one day
+ * drops its start. A repeating task moves only this occurrence, like an edit.
+ */
+export function dragSpan(start: Ymd | null | undefined, due: Ymd, part: Part, n: number): { start: Ymd | null; due: Ymd } {
+  const s = start && start < due ? start : due;
+  if (part === 'move') return { start: s < due ? plus(s, n) : null, due: plus(due, n) };
+  if (part === 'start') { const a = plus(s, n) < due ? plus(s, n) : due; return { start: a < due ? a : null, due }; }
+  const b = plus(due, n) > s ? plus(due, n) : s;
+  return { start: s < b ? s : null, due: b };
+}
+
+/** A timed block (day range) after dragging `part` by `n` steps of `SNAP` minutes: it stays inside its day and at least one step long. */
+export function dragBlock(min: number, dur: number, part: Part, n: number): { min: number; dur: number } {
+  const d = n * SNAP, end = Math.min(1440, min + Math.max(SNAP, dur)); // a block under one step counts as one step
+  if (part === 'move') return { min: clampMin(min + d, dur), dur };
+  if (part === 'end') return { min, dur: Math.max(SNAP, Math.min(1440 - min, end - min + d)) };
+  const m = Math.max(0, Math.min(end - SNAP, min + d));
+  return { min: m, dur: end - m };
 }

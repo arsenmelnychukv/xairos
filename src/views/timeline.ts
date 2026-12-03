@@ -1,17 +1,21 @@
 /**
  * Timeline: task spans as bars on a horizontal day axis, one row per task
- * grouped by list, and focus sessions in a lane of their own. Read-only.
+ * grouped by list, and focus sessions in a lane of their own. Drag a bar to
+ * move its dates, or its end handles to move only the start or the due date;
+ * on touch, press and hold first. Keyboard: arrows on a focused bar.
  * src/timeline.ts has the logic.
  */
 import { $, esc } from '../lib/util';
+import { SNAP } from '../calendar';
 import { DOW, MON, TODAY, fmtDue, fmtTime, todayD, ymd } from '../lib/dates';
-import { fromMin } from '../calendar';
-import type { FocusRecord } from '../types';
-import { TL_RANGES, focusMarks, groupByList, rangeDays, spansInRange, stepAnchor, type Bar, type TlRange } from '../timeline';
-import { S, inboxId, listColor, listName, live, prefs, savePrefs, ui, userLists } from '../store';
+import { DEFAULT_DUR, fromMin, toMin } from '../calendar';
+import type { FocusRecord, Task } from '../types';
+import { setLocalWhen, when as whenOf } from '../lib/tz';
+import { TL_RANGES, dragBlock, dragSpan, focusMarks, groupByList, rangeDays, spansInRange, stepAnchor, type Bar, type Part, type TlRange } from '../timeline';
+import { S, canWrite, inboxId, listColor, listName, live, prefs, savePrefs, touch, ui, userLists } from '../store';
 import { I } from '../ui/icons';
 import { menu, popover } from '../ui/popover';
-import { select } from '../actions';
+import { guard, select } from '../actions';
 import { fmtMins } from '../focus';
 import { color } from './calendar';
 
@@ -38,13 +42,72 @@ function title(r: TlRange, days: string[]): string {
 
 const pos = (x: number, w: number, span: number) => `left:calc(${x} * 100% / ${span});width:calc(${w} * 100% / ${span} - 4px)`;
 
-function barHtml(b: Bar, span: number): string {
-  const t = b.t, name = esc(t.title || 'Untitled');
-  const when = b.block ? fmtTime(b.time!) : `${fmtDue(t.start && t.start < t.due! ? t.start : t.due)}${t.start && t.start < t.due! ? ` to ${fmtDue(t.due)}` : ''}${b.time ? ', ' + fmtTime(b.time) : ''}`;
-  return `<button class="tl-bar ${t.done ? 'done' : ''} ${b.clipStart ? 'cs' : ''} ${b.clipEnd ? 'ce' : ''}" data-id="${t.id}" style="${pos(b.x, b.w, span)};--ec:${color(t)}" aria-label="${name}, ${esc(when)}${t.done ? ', done' : ''}">${t.done ? `<span class="ck" aria-hidden="true">${I.check}</span>` : ''}${b.time ? `<span class="tm">${fmtTime(b.time).replace(' ', '')}</span>` : ''}<span class="tt">${name}</span></button>`;
+/** A bar's dates (or, for a block, its hours) in words. */
+function whenText(b: Bar): string {
+  const t = b.t, due = whenOf(t).due!, start = t.start && t.start < due ? t.start : null;
+  if (b.block) return `${fmtTime(b.time!)} to ${fmtTime(fromMin(Math.min(1439, toMin(b.time!) + Math.round(b.w * 1440))))}`;
+  return `${fmtDue(start || due)}${start ? ` to ${fmtDue(due)}` : ''}${b.time ? ', ' + fmtTime(b.time) : ''}`;
 }
 
+/** Bars the user can drag: a writable list, and in the day range only timed blocks (whole-day bars move by days). */
+const canDrag = (b: Bar, r: TlRange) => canWrite(b.t.listId) && (r !== 'day' || b.block);
+
+function barHtml(b: Bar, span: number, drag: boolean): string {
+  const t = b.t, name = esc(t.title || 'Untitled');
+  // End handles sit just outside the bar, a 44px hit area each; the track's side gutters (--gut) leave room at the range edges.
+  // None on a clipped end. The end handle starts at least 44px after the bar's left edge, past a short bar's min-width.
+  // shortcut: after a sideways scroll, the sticky name column covers start handles near it; scroll back to reach them.
+  const left = (part: Part) => part === 'start' ? `calc(${b.x} * 100% / ${span} + 2px)` : `max(calc(${b.x + b.w} * 100% / ${span} - 2px), calc(${b.x} * 100% / ${span} + 46px))`;
+  const hd = (part: Part) => `<span class="tl-hd ${part === 'start' ? 's' : 'e'}" data-id="${t.id}" data-part="${part}" style="left:${left(part)}" aria-hidden="true"></span>`;
+  return `<button class="tl-bar ${t.done ? 'done' : ''} ${b.clipStart ? 'cs' : ''} ${b.clipEnd ? 'ce' : ''}" data-id="${t.id}" ${drag ? 'data-drag aria-describedby="tl-kb"' : ''} style="${pos(b.x, b.w, span)};--ec:${color(t)}" aria-label="${name}, ${esc(whenText(b))}${t.done ? ', done' : ''}">${t.done ? `<span class="ck" aria-hidden="true">${I.check}</span>` : ''}${b.time ? `<span class="tm">${fmtTime(b.time).replace(' ', '')}</span>` : ''}<span class="tt">${name}</span></button>` +
+    (drag && !b.clipStart ? hd('start') : '') + (drag && !b.clipEnd ? hd('end') : '');
+}
+
+/** `t` after dragging `part` of its bar by `n` steps: days, or `SNAP` minutes for a block. A copy; the caller saves it. */
+function moved(t: Task, block: boolean, part: Part, n: number): Task {
+  const w = whenOf(t), c = { ...t };
+  if (block) {
+    const r = dragBlock(toMin(w.time!), t.dur || DEFAULT_DUR, part, n);
+    setLocalWhen(c, w.due, fromMin(r.min));
+    if (part !== 'move') c.dur = r.dur;
+  } else {
+    const r = dragSpan(t.start, w.due!, part, n);
+    if (part !== 'start') setLocalWhen(c, r.due, w.time); // a start-only drag leaves a pinned due time as stored
+    c.start = r.start;
+  }
+  return c;
+}
+
+/** Save a drag, re-render, and say the new dates. */
+function commit(id: string, block: boolean, part: Part, n: number, days: string[], refocus: boolean) {
+  const here = ui.route === 'timeline', t = S.tasks[id]; // re-read: sync may have replaced the task mid-drag
+  // Nothing to save (no task, no step, read-only, or at a limit). A key press keeps the bar and its focus; a pointer drag repaints to drop the preview.
+  const skip = () => (refocus ? undefined : here && renderTimeline());
+  if (!t || !n || !guard(t)) return skip();
+  const c = moved(t, block, part, n);
+  if (c.due === t.due && c.time === t.time && c.start === t.start && c.dur === t.dur) return skip();
+  Object.assign(t, c);
+  touch(t);
+  if (!here) return;
+  renderTimeline();
+  let b = spansInRange([t], days)[0];
+  // The bar left the range: follow it, so it stays in view (and keeps focus from the keyboard).
+  if (!b) { ui.tlDate = dayOf(whenOf(t).due!); renderTimeline(); b = spansInRange([t], rangeDays(range(), anchor(), prefs.weekStart))[0]; }
+  say(`${t.title || 'Untitled'}: ${b ? whenText(b) : fmtDue(whenOf(t).due)}`);
+  if (refocus) $('#main').querySelector<HTMLElement>(`.tl-bar[data-id="${CSS.escape(t.id)}"]`)?.focus();
+}
+
+/** A polite live region outside #main, so a re-render does not drop the message. Made on the first render, before any message,
+ *  because screen readers skip text in a region inserted together with it. */
+function liveRegion(): HTMLElement {
+  let el = document.getElementById('tl-live');
+  if (!el) { el = Object.assign(document.createElement('div'), { id: 'tl-live', className: 'sr-only' }); el.setAttribute('role', 'status'); document.body.append(el); }
+  return el;
+}
+const say = (msg: string) => { liveRegion().textContent = msg; };
+
 export function renderTimeline() {
+  liveRegion();
   const r = range(), days = rangeDays(r, anchor(), prefs.weekStart), span = days.length, today = TODAY();
   const cols = r === 'day' ? 24 : span, ti = days.indexOf(today);
   const order = [inboxId(), ...userLists().map(l => l.id)];
@@ -62,7 +125,7 @@ export function renderTimeline() {
   const rows = groups.map(g => {
     const open = !folded.has(g.listId), ln = esc(listName(g.listId));
     return `<div class="tl-row tl-ghead"><button class="tl-name tl-grp ${open ? '' : 'closed'}" data-grp="${esc(g.listId)}" aria-expanded="${open}">${I.caret}<span class="dot" style="background:rgb(${listColor(g.listId)})"></span><span class="tt">${ln}</span><span class="cnt">${g.bars.length}</span></button>${track('')}</div>` +
-      (open ? g.bars.map(b => `<div class="tl-row"><div class="tl-name ${b.t.done ? 'done' : ''} ${ui.sel === b.t.id ? 'on' : ''}" data-id="${b.t.id}" aria-hidden="true">${esc(b.t.title || 'Untitled')}</div>${track(barHtml(b, span))}</div>`).join('') : '');
+      (open ? g.bars.map(b => `<div class="tl-row"><div class="tl-name ${b.t.done ? 'done' : ''} ${ui.sel === b.t.id ? 'on' : ''}" data-id="${b.t.id}" aria-hidden="true">${esc(b.t.title || 'Untitled')}</div>${track(barHtml(b, span, canDrag(b, r)))}</div>`).join('') : '');
   }).join('');
 
   // What a focus mark says, in its aria-label and in its popover.
@@ -96,6 +159,7 @@ export function renderTimeline() {
         ${rows || `<div class="tl-row tl-empty"><div class="tl-name">No tasks with a due date in this range</div></div>`}
         ${focusLane}
       </div>
+      <p class="sr-only" id="tl-kb">Left and Right arrows move the ${r === 'day' ? 'time by 15 minutes' : 'dates by a day'}. With Shift they move only the start, with Alt only the ${r === 'day' ? 'end' : 'due date'}.</p>
     </div>`;
 
   $('#tl-prev').onclick = () => { ui.tlDate = stepAnchor(r, anchor(), -1); renderTimeline(); };
@@ -110,7 +174,21 @@ export function renderTimeline() {
     renderTimeline();
     main.querySelector<HTMLElement>(`[data-grp="${CSS.escape(id)}"]`)?.focus();
   });
-  main.querySelectorAll<HTMLElement>('.tl-bar, .tl-name[data-id]').forEach(b => b.onclick = () => select(b.dataset.id!));
+  main.querySelectorAll<HTMLElement>('.tl-bar, .tl-name[data-id]').forEach(b => b.onclick = () => { if (!justDragged) select(b.dataset.id!); });
+  const barOf = (id: string) => groups.flatMap(g => g.bars).find(b => b.t.id === id);
+  main.querySelectorAll<HTMLElement>('.tl-bar[data-drag]').forEach(el => el.onkeydown = e => {
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const b = barOf(el.dataset.id!); if (!b) return;
+    commit(b.t.id, b.block, e.shiftKey ? 'start' : e.altKey ? 'end' : 'move', e.key === 'ArrowLeft' ? -1 : 1, days, true);
+  });
+  main.querySelector<HTMLElement>('.tl')!.onpointerdown = e => {
+    const h = (e.target as HTMLElement).closest<HTMLElement>('.tl-bar[data-drag], .tl-hd');
+    const b = h && barOf(h.dataset.id!);
+    if (!b || e.button !== 0 || drag) return;
+    const tr = h.closest<HTMLElement>('.tl-track')!, unit = b.block ? tr.offsetWidth * SNAP / 1440 : tr.offsetWidth / span;
+    startDrag({ b, part: (h.dataset.part as Part) || 'move', el: tr.querySelector<HTMLElement>('.tl-bar')!, tr, unit, days, span, x0: e.clientX, y0: e.clientY, p0: e.clientX - tr.getBoundingClientRect().left, n: 0, active: false, touch: e.pointerType !== 'mouse', pointerId: e.pointerId });
+  };
   main.querySelectorAll<HTMLElement>('[data-m]').forEach(b => b.onclick = () => {
     const { name, when, mins } = markInfo(marks[+b.dataset.m!]!.f);
     popover(b, `<h4>${esc(name)}</h4><p class="hint tl-pop">${esc(when)} · <span class="mono">${esc(mins)}</span></p>`, 240);
@@ -118,8 +196,89 @@ export function renderTimeline() {
 
   const sc = main.querySelector<HTMLElement>('.tl-scroll')!;
   if (keep) { sc.scrollLeft = keep[0]!; sc.scrollTop = keep[1]!; return; }
-  // Open on today: its column (or the hour before now) right after the sticky name column.
+  // Open on today: its column (or the hour before now) one gutter (--gut) after the sticky name column, so the day before peeks in.
   const tr = sc.querySelector<HTMLElement>('.tl-axis .tl-track')!;
   const at = r === 'day' ? (ti < 0 ? 7 * 60 : Math.max(0, nowMin - 60)) / 1440 * tr.offsetWidth : Math.max(0, ti) * tr.offsetWidth / span;
   sc.scrollLeft = ti < 0 && r !== 'day' ? 0 : at;
 }
+
+// ---------- pointer drag ----------
+
+interface Drag {
+  b: Bar; part: Part;
+  el: HTMLElement; tr: HTMLElement;     // the bar and its track
+  unit: number;                          // pixels per step
+  days: string[]; span: number;
+  x0: number; y0: number; p0: number;   // pointer at the start; p0 is relative to the track, so scrolling while dragging counts
+  n: number;                             // steps moved so far
+  active: boolean;                       // past the click threshold (mouse) or the long-press (touch)
+  touch: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+  pointerId: number;
+}
+let drag: Drag | null = null;
+let justDragged = false;
+
+function startDrag(d: Drag) {
+  drag = d;
+  // Touch: a press and hold starts the drag; moving first means the user is scrolling.
+  if (d.touch) d.timer = setTimeout(() => { if (drag === d) activate(d); }, 400);
+  addEventListener('pointermove', onMove);
+  addEventListener('pointerup', onUp);
+  addEventListener('pointercancel', cancel);
+}
+
+function activate(d: Drag) {
+  d.active = true;
+  navigator.vibrate?.(10);
+  d.el.classList.add('dragging');
+  document.body.classList.add('tl-dragging');
+}
+
+function onMove(e: PointerEvent) {
+  const d = drag; if (!d || e.pointerId !== d.pointerId) return;
+  if (!d.tr.isConnected) return cancel(); // a sync re-render replaced the track: its position is gone
+  if (!d.active) {
+    const moved = Math.hypot(e.clientX - d.x0, e.clientY - d.y0);
+    if (d.touch) { if (moved > 8) cancel(); return; }
+    if (moved < 4) return;
+    activate(d);
+  }
+  e.preventDefault();
+  // Scroll sideways near the edges of the scroller.
+  const sc = d.tr.closest<HTMLElement>('.tl-scroll')!, r = sc.getBoundingClientRect(), nameW = d.tr.previousElementSibling!.getBoundingClientRect().width;
+  if (e.clientX < r.left + nameW + 30) sc.scrollLeft -= 12; else if (e.clientX > r.right - 30) sc.scrollLeft += 12;
+  const n = Math.round((e.clientX - d.tr.getBoundingClientRect().left - d.p0) / d.unit);
+  if (n === d.n) return;
+  d.n = n;
+  const b = spansInRange([moved(d.b.t, d.b.block, d.part, n)], d.days)[0];
+  d.el.style.opacity = b ? '' : '.4';
+  if (b) { d.el.style.left = `calc(${b.x} * 100% / ${d.span})`; d.el.style.width = `calc(${b.w} * 100% / ${d.span} - 4px)`; }
+}
+
+function onUp(e: PointerEvent) {
+  const d = drag; if (!d || e.pointerId !== d.pointerId) return;
+  cleanup();
+  if (!d.active || !d.tr.isConnected) return;
+  // Long enough for the click a touch release sends after a hold.
+  justDragged = true; setTimeout(() => { justDragged = false; }, 400);
+  commit(d.b.t.id, d.b.block, d.part, d.n, d.days, false);
+}
+
+function cancel(e?: PointerEvent) {
+  if (e && e.pointerId !== drag?.pointerId) return; // another finger
+  const d = drag; cleanup();
+  if (d?.active && ui.route === 'timeline') renderTimeline();
+}
+
+function cleanup() {
+  const d = drag; drag = null;
+  if (d?.timer) clearTimeout(d.timer);
+  document.body.classList.remove('tl-dragging');
+  removeEventListener('pointermove', onMove);
+  removeEventListener('pointerup', onUp);
+  removeEventListener('pointercancel', cancel);
+}
+
+// While a touch drag is active, stop the page from scrolling under it.
+document.addEventListener('touchmove', e => { if (drag?.active) e.preventDefault(); }, { passive: false });

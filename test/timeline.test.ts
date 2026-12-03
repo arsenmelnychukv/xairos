@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysBetween, fitStart, focusMarks, groupByList, rangeDays, shiftStart, spansInRange, stepAnchor } from '../src/timeline';
+import { daysBetween, dragBlock, dragSpan, fitStart, focusMarks, groupByList, rangeDays, shiftStart, spansInRange, stepAnchor } from '../src/timeline';
 import { advanceRepeat } from '../src/recurrence';
 import { mergeEntity, stampChanges } from '../src/sync/fields';
 import { itemsInRange } from '../src/calendar';
@@ -168,5 +168,47 @@ describe('start is display only and syncs like any field', () => {
     stampChanges('tasks', base, a, 10); stampChanges('tasks', base, b, 20);
     expect(a.fm!.start).toBe(10);
     expect(mergeEntity('tasks', a, b)).toMatchObject({ start: '2026-11-23', title: 'B' });
+  });
+});
+
+describe('dragSpan', () => {
+  it('move shifts start and due together', () => {
+    expect(dragSpan('2026-11-23', '2026-11-25', 'move', 2)).toEqual({ start: '2026-11-25', due: '2026-11-27' });
+    expect(dragSpan(null, '2026-11-25', 'move', -30)).toEqual({ start: null, due: '2026-10-26' });
+  });
+  it('start end changes only the start and stops at the due date', () => {
+    expect(dragSpan('2026-11-23', '2026-11-25', 'start', -1)).toEqual({ start: '2026-11-22', due: '2026-11-25' });
+    expect(dragSpan(null, '2026-11-25', 'start', -2)).toEqual({ start: '2026-11-23', due: '2026-11-25' });
+    expect(dragSpan('2026-11-23', '2026-11-25', 'start', 5)).toEqual({ start: null, due: '2026-11-25' });
+  });
+  it('due end changes only the due date and stops at the start', () => {
+    expect(dragSpan(null, '2026-11-25', 'end', 3)).toEqual({ start: '2026-11-25', due: '2026-11-28' });
+    expect(dragSpan('2026-11-23', '2026-11-25', 'end', -1)).toEqual({ start: '2026-11-23', due: '2026-11-24' });
+    expect(dragSpan('2026-11-23', '2026-11-25', 'end', -9)).toEqual({ start: null, due: '2026-11-23' });
+  });
+  it('a start after the due date counts as no start', () => {
+    expect(dragSpan('2026-11-28', '2026-11-25', 'move', 1)).toEqual({ start: null, due: '2026-11-26' });
+  });
+  it('crosses month ends', () => {
+    expect(dragSpan('2026-11-29', '2026-11-30', 'move', 2)).toEqual({ start: '2026-12-01', due: '2026-12-02' });
+  });
+});
+
+describe('dragBlock', () => {
+  it('move keeps the length and stays inside the day', () => {
+    expect(dragBlock(600, 60, 'move', 2)).toEqual({ min: 630, dur: 60 });
+    expect(dragBlock(600, 60, 'move', -100)).toEqual({ min: 0, dur: 60 });
+    expect(dragBlock(1380, 60, 'move', 4)).toEqual({ min: 1380, dur: 60 });
+  });
+  it('end changes the length, at least one step', () => {
+    expect(dragBlock(600, 60, 'end', 2)).toEqual({ min: 600, dur: 90 });
+    expect(dragBlock(600, 60, 'end', -9)).toEqual({ min: 600, dur: 15 });
+    expect(dragBlock(1380, 30, 'end', 9)).toEqual({ min: 1380, dur: 60 });
+  });
+  it('start moves the start and keeps the end', () => {
+    expect(dragBlock(600, 60, 'start', -2)).toEqual({ min: 570, dur: 90 });
+    expect(dragBlock(600, 60, 'start', 9)).toEqual({ min: 645, dur: 15 });
+    expect(dragBlock(30, 60, 'start', -9)).toEqual({ min: 0, dur: 90 });
+    expect(dragBlock(600, 5, 'start', 1)).toEqual({ min: 600, dur: 15 });
   });
 });
