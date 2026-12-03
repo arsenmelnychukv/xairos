@@ -155,7 +155,7 @@ export const listName = (id: string) => (id === inboxId() || S.lists[id]?.inbox)
  * brand habit hue (palette.md: oklch 0.76 / 0.52 at the preset's hue; pink is
  * rose-grey, grey is muted text). Stored colours never change.
  */
-const HUE_DARK = ['109,182,255', '249,143,135', '215,170,66', '111,200,132', '176,162,254', '29,203,188', '198,160,162', '126,129,104'];
+const HUE_DARK = ['109,182,255', '249,143,135', '215,170,66', '111,200,132', '176,162,254', '29,203,188', '198,160,162', '147,150,125'];
 const HUE_LIGHT = ['17,107,181', '171,65,62', '141,96,0', '10,126,58', '106,87,179', '0,129,115', '131,93,96', '94,99,76'];
 export const tc = (rgb: string): string => {
   const i = COLORS.indexOf(rgb);

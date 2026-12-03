@@ -11,7 +11,7 @@ body{background:var(--ground);color:var(--text);font:var(--text-size)/1.45 var(-
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 button:disabled{cursor:default}
 input,textarea,select{font:inherit;color:inherit}
-select{background:var(--ground);border:1px solid var(--line-c);border-radius:var(--radius-sm);padding:5px 6px;outline:0;transition:border-color var(--dur-1) var(--ease-out)}
+select{background:var(--ground);border:1px solid var(--line-field);border-radius:var(--radius-sm);padding:5px 6px;outline:0;transition:border-color var(--dur-1) var(--ease-out)}
 select:focus{border-color:var(--accent-line)}
 svg{display:block}
 .app{display:flex;height:100vh}
@@ -170,14 +170,14 @@ svg{display:block}
 .kcol.done-col{opacity:.75}
 
 /* ===== detail pane (Gate A): a 19px title, property rows, subtasks, notes, a Martian "created" ===== */
-.detail{width:380px;flex:none;border-left:1px solid var(--line-c);background:var(--ground);display:flex;flex-direction:column}
+.detail{width:380px;flex:none;border-left:1px solid var(--line-c);background:var(--surface);display:flex;flex-direction:column}
 .detail.hidden{display:none}
 .d-top{height:48px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px 0 16px}
 .d-top .sp{flex:1}
 .flag svg{width:16px;height:16px}
 .flag.p5{color:var(--prio-high)}.flag.p3{color:var(--prio-med)}.flag.p1{color:var(--prio-low)}
 .d-ro{font-size:13px;color:var(--text-2);background:var(--raised);padding:6px 20px}
-.d-body{flex:1;overflow:auto;padding:4px 22px 16px;display:flex;flex-direction:column;gap:12px}
+.d-body{flex:1;overflow:auto;padding:10px 22px 16px;display:flex;flex-direction:column;gap:12px}
 .d-tt{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;align-items:start}
 .d-tt .cb{margin-top:4px}
 .d-title{width:100%;border:0;outline:0;resize:none;background:none;font-size:19px;font-weight:600;letter-spacing:-.01em;line-height:1.3;padding:0;overflow:hidden;color:var(--text)}
@@ -198,12 +198,16 @@ svg{display:block}
 .ck input{flex:1;border:0;outline:0;background:none;padding:4px 0}
 .ck.done input{color:var(--text-3);text-decoration:line-through}
 .ck .x{opacity:0;color:var(--text-3)}
-.ck:hover .x{opacity:1}
+.ck:hover .x,.ck:focus-within .x{opacity:1}
 .ck .cb{width:16px;height:16px;border-radius:4px}
 .ck.done .cb.on{background:var(--text-3);border-color:var(--text-3)}
 .ck.done .cb.on svg{color:var(--ground)}
 .add-ck{display:flex;align-items:center;gap:10px;color:var(--text-3);min-height:30px}
 .add-ck input{flex:1;border:0;outline:0;background:none}
+.add-ck input::placeholder{color:var(--text-3)}
+.d-title:focus-visible,.d-desc:focus-visible,.ck input:focus-visible,.add-ck input:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--radius-sm)}
+/* The bordered fields only changed border colour on focus, and --accent-line is fainter than --line-field in light, so they get a ring too. */
+select:focus-visible,.pop .dlg-input:focus-visible,.invite input:focus-visible,.auth input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .add-ck svg{width:16px;height:16px}
 .d-tags{display:flex;flex-wrap:wrap;gap:6px}
 .d-tags .tag{font-size:12.5px;padding:1px 9px;border-radius:var(--radius-pill);border:1px solid var(--line-c);color:var(--text-2)}
@@ -224,6 +228,7 @@ svg{display:block}
 .pop .mi:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .pop .mi svg{width:16px;height:16px}
 .pop .mi .kbd{margin-left:auto;font-size:12px;color:var(--text-3)}
+.pop .mi:hover .kbd{color:var(--text-2)}
 .pop .mi.danger{color:var(--danger-text)}
 .pop .sep{height:1px;background:var(--line-c);margin:4px 6px}
 .pop .row-q{display:flex;justify-content:space-between;padding:6px 6px 10px;gap:4px}
@@ -255,7 +260,7 @@ svg{display:block}
 .pop h4{margin:4px 8px 8px;font-size:14px;font-weight:600}
 .pop .note{font-size:12.5px;color:var(--text-3);margin:6px 8px}
 .pop .err{font-size:12.5px;color:var(--danger-text);margin:6px 8px}
-.pop .dlg-input{width:calc(100% - 16px);margin:0 8px;border:1px solid var(--line-c);border-radius:var(--radius-sm);padding:8px;background:var(--ground);outline:0;transition:border-color var(--dur-1) var(--ease-out)}
+.pop .dlg-input{width:calc(100% - 16px);margin:0 8px;border:1px solid var(--line-field);border-radius:var(--radius-sm);padding:8px;background:var(--ground);outline:0;transition:border-color var(--dur-1) var(--ease-out)}
 .pop .dlg-input:focus{border-color:var(--accent-line)}
 .pop .dlg-input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .swatches{display:flex;gap:8px;padding:10px 8px 2px}
@@ -270,7 +275,7 @@ svg{display:block}
 .member .who div:last-child{font-size:12.5px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis}
 .member select{flex:none}
 .invite{display:flex;gap:6px;padding:0 8px}
-.invite input{flex:1;min-width:0;border:1px solid var(--line-c);border-radius:var(--radius-sm);padding:6px 8px;background:var(--ground);outline:0;transition:border-color var(--dur-1) var(--ease-out)}
+.invite input{flex:1;min-width:0;border:1px solid var(--line-field);border-radius:var(--radius-sm);padding:6px 8px;background:var(--ground);outline:0;transition:border-color var(--dur-1) var(--ease-out)}
 .invite input:focus{border-color:var(--accent-line)}
 .member .role{font-size:12.5px;color:var(--text-3)}
 .invite .btn{flex:none}
@@ -320,7 +325,6 @@ svg{display:block}
 .cell.today{background:color-mix(in oklab,var(--text) 3%,transparent)}
 .cell .d{font-size:13px;color:var(--text-2);min-width:24px;height:24px;padding:0 6px;display:grid;place-items:center;border-radius:var(--radius-pill);margin-bottom:2px}
 .cell.other .d{color:var(--text-3)}
-.cell.other{opacity:.7}
 .cell.today .d{background:var(--accent);color:var(--on-accent)}
 /* Events: a palette hue at 20% over the ground, with an inset 3px bar on the left. --ec is any CSS colour. */
 .ev{font-size:12.5px;line-height:20px;height:20px;padding:0 6px 0 9px;border-radius:var(--radius-sm);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:var(--text);background:color-mix(in oklab,var(--ec,var(--text-3)) 20%,var(--ground));box-shadow:inset 3px 0 0 var(--ec,var(--text-3))}
@@ -631,7 +635,7 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
 .auth .tabs button{flex:1;height:34px;border-radius:4px;font-size:14px;color:var(--text-2);transition:background var(--dur-1) var(--ease-out),color var(--dur-1) var(--ease-out)}
 .auth .tabs button.on{background:var(--raised);color:var(--text)}
 .auth label{display:block;font-size:13px;color:var(--text-2);margin:12px 0 5px}
-.auth input{width:100%;height:46px;border:1px solid var(--line-c);border-radius:var(--radius-sm);padding:0 12px;background:var(--raised);outline:0;font-size:16px;transition:border-color var(--dur-1) var(--ease-out)}
+.auth input{width:100%;height:46px;border:1px solid var(--line-field);border-radius:var(--radius-sm);padding:0 12px;background:var(--raised);outline:0;font-size:16px;transition:border-color var(--dur-1) var(--ease-out)}
 .auth input:focus{border-color:var(--accent-line)}
 .auth .btn{width:100%;height:46px;margin-top:20px;font-size:16px}
 .auth .err{color:var(--danger-c);font-size:13px;margin-top:10px;min-height:18px}
@@ -759,11 +763,11 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
   .side-head .caret{align-self:stretch}
   .side-head button{position:relative}
   .side-head button::after{content:"";position:absolute;inset:-11px}
-  /* Detail checkbox: drawn 18px box stays. Insets count from the padding box (15px, 1.5px border outside it), which starts 8px below the top of .d-body (scroll clip), so the hit area runs from 0.5px to 45.5px: 15+9+21 = 45 tall; 15+17+13 = 45 wide (right edge 11.5px past the box, 0.5px before the title). The title row gets 6px extra bottom margin so the 45.5px hit area does not cover the Due row. */
+  /* Detail checkbox: drawn 18px box stays. Insets count from the padding box (15px, 1.5px border outside it), which starts 14px below the top of .d-body (scroll clip), so the hit area runs from 6.5px to 51.5px: 15+9+21 = 45 tall; 15+17+13 = 45 wide (right edge 11.5px past the box, 0.5px before the title). The title row gets 6px extra bottom margin so the 45.5px hit area does not cover the Due row. */
   .d-tt .cb{position:relative}
   .d-tt .cb::after{content:"";position:absolute;inset:-9px -13px -21px -17px}
   .d-tt{margin-bottom:6px}
-  /* Detail title (textarea, cannot take ::after): 4px top and 16px bottom padding with matching negative margins make a 24.7+20 = 44.7px box; the text stays in place, layout height unchanged. autosize() uses scrollHeight, which includes the padding. Top padding stops at the 4px of .d-body padding (overflow clips above it). */
+  /* Detail title (textarea, cannot take ::after): 4px top and 16px bottom padding with matching negative margins make a 24.7+20 = 44.7px box; the text stays in place, layout height unchanged. autosize() uses scrollHeight, which includes the padding. The 4px top padding stays inside the 10px of .d-body padding (overflow clips above it). */
   .d-title{padding:4px 0 16px;margin:-4px 0 -16px}
   /* Property rows: 32px to 44px real box. Rows are 2px apart, so a hit-area pseudo-element could not give each row 44 without overlapping its neighbours. The board draws 30px rows on desktop only. */
   .prop{min-height:44px}
@@ -834,8 +838,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .tok-guide{margin:4px 8px;font-size:12.5px;color:var(--text-2)}
 .tok-guide summary{cursor:pointer;padding:4px 0}
 
-/* Dark mode: --text-3 is 4.16, 3.66 and 4.37 to 1 on --surface, --raised and --side-c, under the 4.5 text minimum.
-   Text on those three surfaces uses --text-2. Icons and borders keep --text-3 (3:1 is enough). --ground and --rail-c pass and are untouched. */
+/* Dark mode: --text-3 was 4.16, 3.66 and 4.37 to 1 on --surface, --raised and --side-c before the dark retune (now 5.86, 5.49 and 6.47), so text on those three surfaces uses --text-2 and these overrides stay. Icons and borders keep --text-3 (3:1 is enough). --ground and --rail-c pass and are untouched. */
 :root[data-mode="dark"] .nav-item .cnt,
 :root[data-mode="dark"] .side-head,
 :root[data-mode="dark"] .row .meta,

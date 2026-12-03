@@ -8,7 +8,7 @@
  * Rules:
  * - Orchid (--accent) is a solid fill on one small thing (a button, a checked box, the active
  *   icon, a dot), or a tint mixed in OKLab. Never mix it in OKLCH: the hue path from orchid
- *   (343°) to the teal ground (213°) runs through blue.
+ *   (343°) to the cool-tinted ground (213°) runs through blue.
  * - Martian Mono is only for real data (times, dates, the timer, counts, durations) and short
  *   strings. Set it at --mono-scale of the text beside it.
  * - Exits are faster than entrances. Only the streak milestone uses --dur-4.
@@ -60,12 +60,12 @@
   color-scheme:light;
 }
 :root[data-mode="dark"]{
-  --ground:#0C1517; --surface:#122022; --raised:#1A2B2D; --line-c:#26393B;
-  --rail-c:#091113; --side-c:#0F1B1D;
-  --text:#DCDDBD; --text-2:#A9AC8A; --text-3:#7E8168;
+  --ground:#0E1010; --surface:#161818; --raised:#1D1E1F; --line-c:#393B3B;
+  --rail-c:#070809; --side-c:#0A0B0C;
+  --text:#DCDDBD; --text-2:#A9AC8A; --text-3:#93967D;
   --line-field:var(--text-3);
   --accent:#D985B8; --on-accent:#1F0A18; --accent-line:#9D5682;
-  --on-hue:#0C1517;
+  --on-hue:#0E1010;
   --prio-high:#FF6A5C; --prio-med:#F2C14E; --prio-low:#7C9CFF;
   --success:#8CCB7E; --info:#86B8E8; --warning:#F2C14E; --danger-c:#FF6A5C;
   --hab-l:.76; --hab-c:.13; --hab-rose:oklch(.74 .045 15);
@@ -73,7 +73,7 @@
   --shadow-pop:0 8px 24px rgba(0,0,0,.45),0 1px 3px rgba(0,0,0,.35);
 
   --on-primary:#1F0A18;
-  --rail:9,17,19; --side:15,27,29; --hover:220,221,189;
+  --rail:7,8,9; --side:10,11,12; --hover:220,221,189;
   --p-high:255,106,92; --p-med:242,193,78; --p-low:124,156,255;
   --danger:255,106,92; --toast-link:217,133,184;
   color-scheme:dark;

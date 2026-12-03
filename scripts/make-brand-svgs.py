@@ -58,10 +58,10 @@ files = {
     "wordmark.svg": wordmark("#DCDDBD", "#D985B8"),
     "wordmark-light.svg": wordmark("#23271A", "#A0447E"),
     "wordmark-mono.svg": wordmark("currentColor", "", mono=True),
-    "icon.svg": mark("#0C1517", 112),
-    "icon-maskable.svg": mark("#0C1517", 0),
+    "icon.svg": mark("#0E1010", 112),
+    "icon-maskable.svg": mark("#0E1010", 0),
     # Simplified drawing for 16px, not a scaled-down icon.
-    "favicon.svg": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3.5" fill="#0C1517"/><g fill="none" stroke="#D985B8" stroke-width="2" stroke-linecap="round"><path d="{CHI16_A}"/><path d="{CHI16_B}"/></g></svg>\n',
+    "favicon.svg": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3.5" fill="#0E1010"/><g fill="none" stroke="#D985B8" stroke-width="2" stroke-linecap="round"><path d="{CHI16_A}"/><path d="{CHI16_B}"/></g></svg>\n',
     # Android notification badge: one colour, white on transparent.
     "badge.svg": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><path d="{CHI16_A}"/><path d="{CHI16_B}"/></g></svg>\n',
 }

@@ -3,23 +3,23 @@ name: xairos
 description: A self-hosted to-do, calendar, focus and habit app that looks like chart paper and a starship log, with one orchid accent.
 colors:
   ground: "#EEF2EA"
-  ground-dark: "#0C1517"
+  ground-dark: "#0E1010"
   surface: "#FAFCF7"
-  surface-dark: "#122022"
+  surface-dark: "#161818"
   raised: "#E2E8DC"
-  raised-dark: "#1A2B2D"
+  raised-dark: "#1D1E1F"
   line: "#CBD5C4"
-  line-dark: "#26393B"
+  line-dark: "#393B3B"
   rail: "#E1E7DB"
-  rail-dark: "#091113"
+  rail-dark: "#070809"
   side: "#E7ECE2"
-  side-dark: "#0F1B1D"
+  side-dark: "#0A0B0C"
   text: "#23271A"
   text-dark: "#DCDDBD"
   text-2: "#50553E"
   text-2-dark: "#A9AC8A"
   text-3: "#5E634C"
-  text-3-dark: "#7E8168"
+  text-3-dark: "#93967D"
   accent: "#A0447E"
   accent-dark: "#D985B8"
   on-accent: "#FFFFFF"
@@ -27,7 +27,7 @@ colors:
   accent-line: "#DFACCA"
   accent-line-dark: "#9D5682"
   on-hue: "#FFFFFF"
-  on-hue-dark: "#0C1517"
+  on-hue-dark: "#0E1010"
   prio-high: "#C9372C"
   prio-high-dark: "#FF6A5C"
   prio-med: "#8A6100"
@@ -138,7 +138,7 @@ components:
 
 **Creative North Star: "The Chart-Paper Log"**
 
-xairos is a planning tool first, with some character. The surfaces are quiet chart paper (a pale green-grey in light mode, a deep teal in dark mode), the ink is olive, and one orchid accent marks the single thing that matters on a screen. It reads like a starship log that every crewmate can read and steer: dense enough to plan a day without opening anything else, calm enough to use all day. Expressiveness is 2 to 3 out of 5, and the same mood runs across tasks, calendar, focus and habits.
+xairos is a planning tool first, with some character. The surfaces are quiet chart paper (a pale green-grey in light mode, a near-black onyx with a faint cool tint in dark mode), the ink is olive, and one orchid accent marks the single thing that matters on a screen. It reads like a starship log that every crewmate can read and steer: dense enough to plan a day without opening anything else, calm enough to use all day. Expressiveness is 2 to 3 out of 5, and the same mood runs across tasks, calendar, focus and habits.
 
 Dark is the default look. Light is the same system on paper. The mode is set by `data-mode="dark"` on the root element, written before first paint. Depth comes from tonal layering and hairlines, not shadows. Movement is short and quiet. Under `prefers-reduced-motion` the toast, the phone drawer and the carets lose their movement and keep fades (see Motion).
 
@@ -147,7 +147,7 @@ The brand kit was approved at Gate A on 2026-11-10. The brand brief and the appr
 Not browser-checked for this file: the dark-theme side panel, the kanban with more than one column in dark theme, and the Shortcuts panel (PocketBase mode only).
 
 **Key Characteristics:**
-- Chart-paper neutrals tinted green in light mode and teal in dark mode.
+- Chart-paper neutrals tinted green in light mode and a faint cool tint (onyx) in dark mode.
 - One accent, orchid, used as a small solid fill or as an OKLab tint.
 - Onest for everything. Martian Mono only for real, short data.
 - Flat surfaces with 1px hairlines. One shadow, for floating things only.
@@ -164,16 +164,16 @@ A green-grey paper palette with olive ink and one orchid accent. Every value bel
 - **On orchid** (`--on-accent`: light #FFFFFF, dark #1F0A18): text and icons on an orchid fill.
 
 ### Neutral
-- **Ground** (`--ground`: light #EEF2EA, dark #0C1517): the page and main column. Also the colour of text on the inverted toast and tooltip.
-- **Surface** (`--surface`: light #FAFCF7, dark #122022): task rows, habit cards, stat cards, the focus task row.
-- **Raised** (`--raised`: light #E2E8DC, dark #1A2B2D): popovers, reminder cards, inputs, the quick-add bar, unfilled progress and heatmap cells.
-- **Hairline** (`--line-c`: light #CBD5C4, dark #26393B): every border, divider, calendar grid and hour line.
-- **Field border** (`--line-field`: light 80% `--text-3` over `--line-c`, dark `--text-3`): the border of text inputs and selects in popovers. It reaches 3:1 against `--ground` and `--raised` (WCAG 1.4.11), which a hairline does not.
-- **Rail** (`--rail-c`: light #E1E7DB, dark #091113) and **Side** (`--side-c`: light #E7ECE2, dark #0F1B1D): the icon rail and the list sidebar.
+- **Ground** (`--ground`: light #EEF2EA, dark #0E1010): the page and main column. Also the colour of text on the inverted toast and tooltip.
+- **Surface** (`--surface`: light #FAFCF7, dark #161818): task rows, habit cards, stat cards, the focus task row, and the detail pane (light and dark).
+- **Raised** (`--raised`: light #E2E8DC, dark #1D1E1F): popovers, reminder cards, inputs, the quick-add bar, unfilled progress and heatmap cells.
+- **Hairline** (`--line-c`: light #CBD5C4, dark #393B3B): every border, divider, calendar grid and hour line.
+- **Field border** (`--line-field`: light 80% `--text-3` over `--line-c`, dark `--text-3`): the border of every bordered text input and select: popover fields, the dialog and invite inputs, the sign-in inputs and the bare `select`. In light it is about 4.0:1 on `--ground`, 4.4:1 on `--surface` and 3.6:1 on `--raised` (computed from CSS, not captured). It reaches 3:1 against `--ground` and `--raised` (WCAG 1.4.11), which a hairline does not. In dark it is 5.86 on `--surface` and 5.49 on `--raised` (computed from CSS, not captured; bar 3:1).
+- **Rail** (`--rail-c`: light #E1E7DB, dark #070809) and **Side** (`--side-c`: light #E7ECE2, dark #0A0B0C): the icon rail and the list sidebar.
 - **Ink** (`--text`: light #23271A, dark #DCDDBD): primary text.
 - **Ink 2** (`--text-2`: light #50553E, dark #A9AC8A): secondary text, labels, hover icons.
-- **Ink 3** (`--text-3`: light #5E634C, dark #7E8168): muted text, icons, borders of unchecked boxes, done rows.
-- **On hue** (`--on-hue`: light #FFFFFF, dark #0C1517): text on a habit or list hue fill, and on a danger button.
+- **Ink 3** (`--text-3`: light #5E634C, dark #93967D): muted text, icons, borders of unchecked boxes, done rows.
+- **On hue** (`--on-hue`: light #FFFFFF, dark #0E1010): text on a habit or list hue fill, and on a danger button. Dark `--on-hue` is the dark `--ground` (it was the old dark ground and moved with the retune). On the hue fills it reads (computed from CSS, not captured): 8.11 to 9.41:1 on the habit and rose-grey hues, 8.14 to 9.38:1 on the coloured list hues, 6.27:1 on the grey list hue (the dark `--text-3`, a 12px initial in the avatar) and 6.79:1 on the danger button fill. The web manifest and the app icons use the same #0E1010.
 
 ### Semantic
 - **High, medium, low priority** (`--prio-high` #C9372C / #FF6A5C, `--prio-med` #8A6100 / #F2C14E, `--prio-low` #3B5FD9 / #7C9CFF): the priority dot. High is filled, medium is half filled, low is an outline. Muted to `--text-3` once a task is done.
@@ -184,22 +184,25 @@ A green-grey paper palette with olive ink and one orchid accent. Every value bel
 Habit, list and calendar colours are `oklch(var(--hab-l) var(--hab-c) <hue>)`. The nine hues are 25, 55, 85, 120, 150, 185, 215, 250 and 290. A tenth, rose-grey, is `--hab-rose`. Lightness and chroma change with the mode: light uses L .52 and C .14, dark uses L .76 and C .13. Rose-grey is `oklch(.52 .05 15)` in light and `oklch(.74 .045 15)` in dark. Google Calendar colours snap to the nearest of the nine hues (`safeColor` in `src/views/calendar.ts`). These hues sit outside the brand palette on purpose: the user picks them.
 
 ### Text contrast rules
-A scan of computed colours flagged 5 pairs under 4.5:1. Four were real and are fixed, using existing tokens only; the fifth, the dark avatar "T" at 3.13, was a false positive. All ratios below are computed from the CSS values (OKLab mixes, sRGB compositing for translucent backgrounds). Five sets were also confirmed by a browser capture: toast Undo, the selected nav count, the Today nav digit, `.pop .mi.danger` danger text (5.51:1 and 6.32:1), and the dark kanban `.sec-h .n` and `.kc-add` (7.58:1). Every other ratio, including each "up from" figure, is computed from CSS, not captured. These are the rules:
-- **Toast "Undo".** The toast background is `--text`, so the toast is light in dark mode and the button needs a mix per mode: 70% orchid over `--ground` in light (4.59:1), 50% in dark (5.43:1, up from 3.49).
-- **Selected nav count.** On the selected (orchid-tinted) nav item the count uses `--text-2`: 5.42:1 in light (up from 4.37), 6.16:1 in dark.
-- **Selected calendar icon digit.** The day digit inside the Today nav icon, when selected, is a mix of 80% orchid with `--text`: 4.99:1 in light (up from 4.06), 6.31:1 in dark, where the fill is a slightly lighter orchid than the accent.
-- **Danger text.** Light `--danger-c` is 4.13:1 on `--raised`, 4.40:1 on a selected row and about 4.3:1 on `--side-c` (computed from CSS, not captured). Danger text on those backgrounds uses `--danger-text`. `.pop .mi.danger` on `--raised` reaches 5.51:1 in light and 6.32:1 in dark. `.row .meta .late` and `.pop .err` use `--danger-text` too. The popover item icon follows `currentColor`, so it is a little darker than `--danger-c`.
+A scan of computed colours flagged 5 pairs under 4.5:1. Four were real and are fixed, using existing tokens only; the fifth, the dark avatar "T" at 3.13, was a false positive. All ratios below are computed from the CSS values (OKLab mixes, sRGB compositing for translucent backgrounds). Five sets were also confirmed by a browser capture (their dark figures used the old dark colours and are superseded, see the dark retune bullet below): toast Undo, the selected nav count, the Today nav digit, `.pop .mi.danger` danger text (5.51:1 and 6.32:1), and the dark kanban `.sec-h .n` and `.kc-add` (7.58:1). Every other ratio, including each "up from" figure, is computed from CSS, not captured. These are the rules:
+- **Toast "Undo".** The toast background is `--text`, so the toast is light in dark mode and the button needs a mix per mode: 70% orchid over `--ground` in light (4.59:1), 50% in dark (5.64:1 after the dark retune, computed from CSS; it was 5.43:1 before it, up from 3.49).
+- **Selected nav count.** On the selected (orchid-tinted) nav item the count uses `--text-2`: 5.42:1 in light (up from 4.37), 7.12:1 in dark after the dark retune (computed from CSS; 6.16:1 before it).
+- **Selected calendar icon digit.** The day digit inside the Today nav icon, when selected, is a mix of 80% orchid with `--text`: 4.99:1 in light (up from 4.06), 7.29:1 in dark after the dark retune (computed from CSS; 6.31:1 before it), where the fill is a slightly lighter orchid than the accent.
+- **Danger text.** Light `--danger-c` is 4.13:1 on `--raised`, 4.40:1 on a selected row and about 4.3:1 on `--side-c` (computed from CSS, not captured). Danger text on those backgrounds uses `--danger-text`. `.pop .mi.danger` on `--raised` reaches 5.51:1 in light and about 7.2:1 in dark (computed from CSS; 6.32:1 before the dark retune). `.row .meta .late` and `.pop .err` use `--danger-text` too. The popover item icon follows `currentColor`, so it is a little darker than `--danger-c`.
 - `--danger-c` still passes as text on `--ground` and `--surface` (computed from CSS, not captured: 4.56:1 and 5.0:1 in light), so `.sec[data-sec="over"]>.sec-h`, `.prop .v.late` and `.auth .err` keep it. The margin is narrow in light.
-- Not checked: hover or transient backgrounds beyond the popover item hover (computed from CSS, not captured: 4.64:1 light, 5.15:1 dark).
-- **Kanban column counts and Add task.** `.sec-h .n` and `.kc-add` use `--text-2` in dark mode: 7.58:1 measured on the column at 375px (at 1024px the computed colour is the same `--text-2`; the old 4.38 to 4.42 was measured at both widths), up from 4.38 to 4.42 (browser capture). `.sec-h .n` is not scoped to the kanban, so the Today and list section counts are lighter in dark mode too; their contrast only rises.
+- Not checked: hover or transient backgrounds beyond the popover item hover (computed from CSS, not captured: 4.64:1 light, about 5.8:1 dark with `--text-2`; it was about 5.15:1 before the dark retune).
+- Calendar days outside the month were dimmed with `opacity:.7` on top of `--text-3`, which measured 2.98:1 in light and 3.64:1 in dark in a browser (computed colour composited over the cell). The opacity is removed: the digit is `--text-3` alone (6.0:1 light, 6.27:1 dark on the ground).
+- Detail pane and popover fixes made with the retune (computed from CSS, not captured in a browser): the borderless detail inputs (`.d-title`, `.d-desc`, the checklist input and the add-item input) now draw a 2px `--accent` focus ring (`.d-body` top padding is 10px so the ring is not clipped at the top of the pane); the bordered `select`, dialog, invite and sign-in inputs get the same ring on `:focus-visible`, because their focus border `--accent-line` is fainter than the resting `--line-field` in light; the checklist remove button `.ck .x` shows on keyboard focus as well as hover; `.add-ck input::placeholder` is `--text-3`; and the popover item shortcut hint `.kbd` turns `--text-2` on hover, which lifts light from 4.2:1 to about 5.2:1 (dark already used `--text-2`).
+- Dark retune, what was and was not checked. The earlier browser captures of the toast Undo, the selected nav count and the Today nav digit used the old dark colours, so their dark figures are superseded by the computed ones above, not still measured. The other dark figures in this section (danger text, kanban counts and popover hover) were recomputed for the retune from CSS (an OKLab mix, then sRGB contrast), not captured. Not checked for the retune: any browser capture of a contrast ratio (the only capture was the computed backgrounds of `body`, `.main`, `.detail` and `.pop`, see Elevation & Depth), the UA focus ring and the UA placeholder colours, and 320px geometry.
+- **Kanban column counts and Add task.** `.sec-h .n` and `.kc-add` use `--text-2` in dark mode: 7.89:1 on the column after the dark retune (computed from CSS; 7.58:1 was measured at 375px before it; at 1024px the computed colour is the same `--text-2`; the old 4.38 to 4.42 was measured at both widths), up from 4.38 to 4.42 (browser capture). `.sec-h .n` is not scoped to the kanban, so the Today and list section counts are lighter in dark mode too; their contrast only rises.
 ### Named Rules
 **The One Small Thing Rule.** Orchid is a solid fill on one small thing per area, or a tint. It is never a large fill and never a text colour on body copy.
 
-**The OKLab Rule.** Mix every tint with `color-mix(in oklab, ...)`. Never mix orchid in OKLCH: the hue path from orchid (343 degrees) to the teal ground (213 degrees) runs through blue.
+**The OKLab Rule.** Mix every tint with `color-mix(in oklab, ...)`. Never mix orchid in OKLCH: the hue path from orchid (343 degrees) to the onyx ground's faint 213-degree tint runs through blue.
 
 **The Never-Beside Rule.** Never place an orchid badge directly beside a high-priority dot. They have the same lightness.
 
-**The Tokens-Only Rule.** New code reads named tokens. It does not write a raw hex, `rgb()` or `hsl()` in `src/style.css` or `src/views/*`. The one deliberate exception is the `theme-color` meta tag and the web manifest, which stay a raw #0C1517 because they are read before any stylesheet loads.
+**The Tokens-Only Rule.** New code reads named tokens. It does not write a raw hex, `rgb()` or `hsl()` in `src/style.css` or `src/views/*`. The one deliberate exception is the `theme-color` meta tag and the web manifest, which stay raw hex values (the meta and the manifest are the dark ground, #0E1010) because they are read before any stylesheet loads.
 
 ## Typography
 
@@ -233,7 +236,7 @@ Rows are separate cards with a 6px gap. The row height is `--row`: 38px on wide 
 
 The sign-in side gutter is 16px at phone width. By arithmetic from the CSS, it had been about 3.5px each side. The cause was an auto grid track that grew to the 380px card width, because a percentage `max-width` does not shrink an auto track. At phone width `.auth` now has one `minmax(0,1fr)` column, and the card is as wide as the track (343px at 375). By arithmetic (not captured), from 412px up to 760px the card stays 380px wide, centred: 412 is the 380px card plus 32px of side padding.
 
-How these were established. Measured by capture in a browser (parent session, 375px width, and 360px for sign-in) and passing: the task checkbox `.cb` (46 by 46 on rows and kanban cards, rows 46 tall), `.side-head` (44), the add-list button (22 by 22 drawn, hit 44 by 44), side drawer nav items (44), `#c-today` (hit 68 by 46), the detail pane (checkbox 46 by 46, `.prop` rows 44, subtask input 44, `.d-title` 45, `.ck` 44, subtask checkbox hit 46 by 44, header and footer icon buttons 44 by 44), tab bar buttons (drawn 38, hit 45 by 45), `.h-open` (hit 46), `.icon-btn` outside the detail pane (44 by 44), the quick-add and search inputs (44), Focus (mode toggle 46 tall, Continue and Skip 47 to 49, Start and Pause 117 by 45, task input 44, settings option rows 44, number inputs 44 to 45), sign-in (inputs 343 wide from 16 to 359, 16 to 344 at 360px; button 46; tabs drawn 34, hit 45; no horizontal scroll), the reminders card (measured at 375px dark: `.rem-b .btn` Complete, Snooze and Open box 32, hit 45 to 47 tall; Dismiss `.rem-h .icon-btn` box 24 by 24, hit 45 by 45), the share dialog (measured at 375px dark: email input and role select 44 by `offsetHeight`; Invite box 32, hit 47), the due popover (measured at 375px dark: date, time, zone, length, repeat and until fields 44, `.opt` rows 44; Cancel and OK box 32, hit 45 and 47), the tags prompt (measured at 375px dark: input 44; Save box 32, hit 47), the priority and list popover rows (44, measured at 375px dark), and the kanban at 375px (column headers 44, `.kc-menu` 44 by 44 and takes taps, `.kc-add` 254 by 44, `.kc-new` 200 by 44, card `.cb` 46 by 46; wide-layout kanban unchanged). Set in CSS, not measured: the popover option rows `.pop .opt` anpm run buildnd the text and number inputs in every popover except the Focus settings, due, priority, list and share popovers and the tags prompt (measured, see above; dark text in the share dialog, reminder card, detail pane and those popovers was also measured in a browser at 4.6:1 or higher, none under 4.5; Focus: option rows 44, number inputs 44 to 45). Known gap, kept on purpose, with no time-column change: the week header buttons `.tg-dh`. The seven cells tile 42.7px each beside the 44px time column (the 60 in 60 to 359 is the x offset: 16px gutter plus 44px) and are not clipped, so the hit area is about 42 to 45 wide. Not measured: the dark-theme side panel, the kanban with more than one column in dark theme, and the Shortcuts panel (PocketBase mode only). The text contrast ratios are computed from the CSS values; only the five sets named under Text contrast rules were also confirmed by a browser capture, and the rest are computed from CSS, not captured. They are separate from the tap-target measurements.
+How these were established. Measured by capture in a browser (parent session, 375px width, and 360px for sign-in) and passing: the task checkbox `.cb` (46 by 46 on rows and kanban cards, rows 46 tall), `.side-head` (44), the add-list button (22 by 22 drawn, hit 44 by 44), side drawer nav items (44), `#c-today` (hit 68 by 46), the detail pane (checkbox 46 by 46, `.prop` rows 44, subtask input 44, `.d-title` 45, `.ck` 44, subtask checkbox hit 46 by 44, header and footer icon buttons 44 by 44), tab bar buttons (drawn 38, hit 45 by 45), `.h-open` (hit 46), `.icon-btn` outside the detail pane (44 by 44), the quick-add and search inputs (44), Focus (mode toggle 46 tall, Continue and Skip 47 to 49, Start and Pause 117 by 45, task input 44, settings option rows 44, number inputs 44 to 45), sign-in (inputs 343 wide from 16 to 359, 16 to 344 at 360px; button 46; tabs drawn 34, hit 45; no horizontal scroll), the reminders card (measured at 375px dark: `.rem-b .btn` Complete, Snooze and Open box 32, hit 45 to 47 tall; Dismiss `.rem-h .icon-btn` box 24 by 24, hit 45 by 45), the share dialog (measured at 375px dark: email input and role select 44 by `offsetHeight`; Invite box 32, hit 47), the due popover (measured at 375px dark: date, time, zone, length, repeat and until fields 44, `.opt` rows 44; Cancel and OK box 32, hit 45 and 47), the tags prompt (measured at 375px dark: input 44; Save box 32, hit 47), the priority and list popover rows (44, measured at 375px dark), and the kanban at 375px (column headers 44, `.kc-menu` 44 by 44 and takes taps, `.kc-add` 254 by 44, `.kc-new` 200 by 44, card `.cb` 46 by 46; wide-layout kanban unchanged). Set in CSS, not measured: the popover option rows `.pop .opt` and the text and number inputs in every popover except the Focus settings, due, priority, list and share popovers and the tags prompt (measured, see above; dark text in the share dialog, reminder card and those popovers was also measured in a browser at 4.6:1 or higher with the old dark colours, a figure the dark retune supersedes and that was not re-measured; dark text in the detail pane is now 12.84:1 for `--text`, 7.60:1 for `--text-2` and 5.86:1 for `--text-3` on the `--surface` pane, and light is 14.77:1, 7.50:1 and 6.04:1 (computed from CSS, not captured); Focus: option rows 44, number inputs 44 to 45). Known gap, kept on purpose, with no time-column change: the week header buttons `.tg-dh`. The seven cells tile 42.7px each beside the 44px time column (the 60 in 60 to 359 is the x offset: 16px gutter plus 44px) and are not clipped, so the hit area is about 42 to 45 wide. Not measured: the dark-theme side panel, the kanban with more than one column in dark theme, and the Shortcuts panel (PocketBase mode only). The text contrast ratios are computed from the CSS values; only the five sets named under Text contrast rules were also confirmed by a browser capture, and the rest are computed from CSS, not captured. They are separate from the tap-target measurements. The tap-target measurements of the detail pane were taken with the old pane colour (`--ground`). The dark retune changes colours only, apart from one geometry change: the `.d-body` top padding goes from 4px to 10px so the new focus ring on `.d-title` is not clipped, which moves the detail content down 6px and changes no hit-box size (checked at 375px after the change: `.d-title` 45px tall).
 
 Approved exceptions, listed as they are and not claimed as 44px:
 - The calendar view switcher (`.cal-seg`, M/W/D) keeps its drawn size. Its hit area is 46px tall but only 27 to 31px wide (Month 29, Week 31, Day 27). It is not widened. This is a deliberate, approved exception.
@@ -254,6 +257,8 @@ The `spacing` frontmatter group holds shipped measurements, not a token set. Onl
 ## Elevation & Depth
 
 Tonal layering with hairlines. Surfaces step from ground to surface (cards) to raised (floating panels and inputs), each with a 1px `--line-c` border. Nothing at rest has a shadow.
+
+The detail pane sits on `--surface` in both modes (light #FAFCF7 on the #EEF2EA ground, dark #161818 on #0E1010). Captured in a browser: the computed backgrounds of `body`, `.main`, `.detail` and `.pop` equal these tokens in dark (and `.detail` and `.main` in light). That is the only capture; every ratio in this paragraph is computed from CSS, not captured. Inside the pane only the read-only banner `.d-ro` paints a background (`--raised`); no child paints `--surface` or `--ground`. What stands apart: in light, `.d-ro` is 1.21:1 from the pane, clearer than before the move. What does not stand apart on fill alone: in dark, `.d-ro` is 1.07:1 from the pane (it was 1.26:1 on the old ground), so the banner is carried by its text; popovers (`--raised`) over the pane are 1.07:1 in dark (1.21:1 in light), so their edge is the 1px `--line-c` border and a shadow that is faint on near-black; the 5% ink hover mixes over the pane are 1.10:1 in light and 1.11:1 in dark (about as before: 1.10 and 1.09), a weak signal by fill alone. The pane against the main ground is 1.10:1 in light and 1.07:1 in dark, and the `--line-c` hairline (`border-left` and the footer top border) carries the edge, at 1.47:1 in light and 1.58:1 in dark against the pane. At 1100px and below the pane is a fixed overlay with the same fill as the task rows under it, and it relies on that hairline and a shadow that is faint on near-black; at 760px and below it fills the screen. These are fills and hairlines, not text pairs, and no 3:1 claim is made for them.
 
 ### Shadow Vocabulary
 - **Pop** (`--shadow-pop`, light `0 8px 24px rgba(43,47,51,.14),0 1px 3px rgba(43,47,51,.1)`, dark `0 8px 24px rgba(0,0,0,.45),0 1px 3px rgba(0,0,0,.35)`): floating things only: popovers, reminder cards, the toast, a dragged calendar block, the touch-drag ghost.
@@ -328,7 +333,7 @@ Icons are inlined SVG strings in `src/ui/icons.ts`, Lucide-style rounded line ic
 - **Do** set Martian Mono at 0.88 of the text beside it, and only for short real data.
 - **Do** use `--radius-lg` (8px) for cards and popovers, `--radius-sm` (6px) for buttons and inputs, and the pill for chips only.
 - **Do** keep surfaces flat with 1px `--line-c` hairlines, and use `--shadow-pop` only on floating things.
-- **Do** use `--text-2` for text on surface, raised and side backgrounds in dark mode. `--text-3` is 4.16, 3.66 and 4.37 to 1 there, under the 4.5 minimum. A block at the end of `src/style.css` (scoped to `:root[data-mode="dark"]`) moves those texts to `--text-2`: side counts and section heads, row meta and done titles, quick-add, search and Focus placeholders, stat labels, habit info and weekday labels, reminder subtext, the popover hints, labels, notes and member lines, and the kanban column counts (`.sec-h .n`) and `.kc-add` "Add task". There is no token change, and `--text-3` stays `#7E8168`. Icons, borders, the checkbox outline and the today ring keep `--text-3`, which needs only 3:1. `--ground` and `--rail-c` pass and are untouched.
+- **Do** use `--text-2` for text on surface, raised and side backgrounds in dark mode. With the old `--text-3` (`#7E8168`) it was 4.16, 3.66 and 4.37 to 1 there, under the 4.5 minimum. The retune lifted dark `--text-3` to `#93967D`, which is 5.86 on `--surface`, 5.49 on `--raised`, 6.47 on `--side-c` and 6.27 on `--ground` (computed from CSS, not captured). A block at the end of `src/style.css` (scoped to `:root[data-mode="dark"]`) still moves these texts to `--text-2`: side counts and section heads, row meta and done titles, quick-add, search and Focus placeholders, stat labels, habit info and weekday labels, reminder subtext, the popover hints, labels, notes and member lines, and the kanban column counts (`.sec-h .n`) and `.kc-add` "Add task". That block is now partly redundant: on plain backgrounds `--text-3` passes without it; the comment above the block now says the old figures were 4.16, 3.66 and 4.37. Only `.pop .mi .kbd` still needs it (`--text-3` is 4.44 on a hovered `--raised` popover item, computed from CSS, not captured). The block is kept as it is, and trimming it is a later change. Icons, borders, the checkbox outline and the today ring keep `--text-3`, which needs only 3:1. `--ground` and `--rail-c` pass and are untouched.
 - **Do** use `--danger-c` for fills and icons, and `--danger-text` for danger text on popovers and selected rows. Light `--danger-c` is under 4.5:1 as text on `--raised` and on selected backgrounds.
 - **Do** give warning and danger an icon or shape as well as colour.
 - **Do** respect `prefers-reduced-motion` and keep exits faster than entrances.

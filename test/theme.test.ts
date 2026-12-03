@@ -26,7 +26,7 @@ const contrast = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)]
 const light = block(':root');
 describe.each([
   ['Light (chart paper)', light],
-  ['Dark (abyss teal)', { ...light, ...block(':root[data-mode="dark"]') }],
+  ['Dark (onyx)', { ...light, ...block(':root[data-mode="dark"]') }],
 ])('%s', (_n, t) => {
   const ground = rgb(t.ground!);
   it('text, accent and red read against the ground', () => {
@@ -352,5 +352,54 @@ describe('reminder cards hide while the detail pane is open (brand-kit-finish#07
   });
   it('the rule does not sit outside the phone block', () => {
     expect(outsidePhone, 'rule outside @media (max-width:760px)').not.toContain('#detail:not(.hidden)) .rem-stack');
+  });
+});
+
+// dark-theme-retune#02: onyx dark surfaces, the detail pane on --surface, dark --text-3 and --line-field.
+// Values the ticket fixes are pinned here; ratios resolve var() references through tokens.css and read
+// the .detail rule from style.css, so the shipped files are what is measured.
+describe('dark-theme-retune#02: onyx dark surfaces, detail pane on surface, dark text-3 and line-field', () => {
+  const dark = block(':root[data-mode="dark"]');
+  it('dark block holds the nine retuned values', () => {
+    const want: Record<string, string> = {
+      'rail-c': '#070809', 'side-c': '#0A0B0C', ground: '#0E1010', surface: '#161818', raised: '#1D1E1F',
+      'line-c': '#393B3B', 'text-3': '#93967D', rail: '7,8,9', side: '10,11,12',
+    };
+    for (const [k, v] of Object.entries(want)) expect(dark[k]?.toUpperCase(), '--' + k).toBe(v.toUpperCase());
+  });
+  it('.detail paints var(--surface) in style.css', () => {
+    expect(declOf('.detail', 'background')).toBe('var(--surface)');
+  });
+  it('dark --text-3 reads at least 4.5:1 on surface, raised and side-c', () => {
+    for (const s of ['surface', 'raised', 'side-c']) {
+      const r = contrast(paint('var(--text-3)', darkTokens).rgb, paint(`var(--${s})`, darkTokens).rgb);
+      expect(r, `--text-3 on --${s}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('dark --line-field (resolves to --text-3) reads at least 3:1 on surface and raised', () => {
+    const lineField = paint('var(--line-field)', darkTokens).rgb;
+    for (const s of ['surface', 'raised']) {
+      const r = contrast(lineField, paint(`var(--${s})`, darkTokens).rgb);
+      expect(r, `--line-field on --${s}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('dark --on-hue is the dark --ground', () => {
+    expect(dark['on-hue']?.toUpperCase()).toBe(dark.ground!.toUpperCase());
+  });
+  it('every bordered input and select uses --line-field, not the decorative --line-c', () => {
+    for (const sel of ['select', '.pop .dlg-input', '.invite input', '.auth input']) {
+      expect(declOf(sel, 'border'), sel).toContain('var(--line-field)');
+    }
+  });
+  it('the manifest, the dark hue table and the icon fills follow the dark tokens', () => {
+    const root = (f: string) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    const ground = dark.ground!.toUpperCase();
+    const vite = root('vite.config.ts');
+    expect(vite.match(/(?:background|theme)_color: '(#[0-9A-Fa-f]{6})'/g)?.map(m => m.slice(-8, -1).toUpperCase())).toEqual([ground, ground]);
+    for (const f of ['assets/icon.svg', 'assets/icon-maskable.svg', 'assets/favicon.svg', 'public/icons/icon.svg', 'public/icons/favicon.svg']) {
+      expect(root(f).toUpperCase(), f).toContain(`FILL="${ground}"`);
+    }
+    const t3 = dark['text-3']!.match(/[0-9A-Fa-f]{2}/g)!.map(h => parseInt(h, 16)).join(',');
+    expect(root('src/store.ts')).toContain(`'${t3}']`);
   });
 });
