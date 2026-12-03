@@ -87,6 +87,7 @@ export function focusMarks(recs: FocusRecord[], days: Ymd[]): Mark[] {
     if (f.removed) continue;
     const d = new Date(f.start), col = days.indexOf(ymd(d));
     if (col < 0) continue;
+    // Wall-clock minutes over 1440, like the 24-label hour axis and task blocks, so on a DST day a mark still sits on its hour label.
     const x = col + (d.getHours() * 60 + d.getMinutes()) / 1440;
     out.push({ f, x, w: Math.min(days.length - x, Math.max(0, f.mins) / 1440) });
   }

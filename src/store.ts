@@ -48,6 +48,8 @@ export const sess = (): Session => session!;
 export let S: ClientDb = null as unknown as ClientDb;
 export const hasDb = () => S !== null;
 export function clearDb() { S = null as unknown as ClientDb; }
+/** Use `db` as the local db without IndexedDB (tests). */
+export function setDb(db: ClientDb) { S = db; }
 
 export interface Prefs {
   /** Light or dark: follow the system, or fixed. */
@@ -111,7 +113,7 @@ let saveT: ReturnType<typeof setTimeout> | undefined;
 export function saveLocal() {
   clearTimeout(saveT);
   const store = local;
-  saveT = setTimeout(() => { if (store === local && S) store!.save(S); }, 50);
+  saveT = setTimeout(() => { if (store && store === local && S) store.save(S); }, 50);
 }
 /** Persist S now (page hidden or closing). */
 export function flushLocal() {

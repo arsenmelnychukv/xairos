@@ -469,6 +469,11 @@ select:focus-visible,.pop .dlg-input:focus-visible,.invite input:focus-visible,.
   .blk{padding:1px 3px 1px 6px;font-size:11px}
   .blk .bs{display:none}
 }
+/* 360px phones: a cross-month two-week title ("Nov 23–Dec 6") is about 15px too wide at 18px. */
+@media (max-width:380px){
+  .topbar:has(#tl-range){gap:2px}
+  .topbar:has(#tl-range) h1{font-size:16px}
+}
 
 /* ===== matrix: four ground-coloured quadrants; rows are the Today cards; the header is Onest 600 with a Martian count ===== */
 .matrix{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:12px;height:calc(100vh - 80px);padding-bottom:16px}

@@ -33,3 +33,28 @@ export const apiErr = (status: number, msg: string) => new ApiError(status, msg)
 
 export const isTyping = (el: Element | null = document.activeElement): boolean =>
   !!el && /INPUT|TEXTAREA|SELECT/.test(el.tagName);
+
+/**
+ * A selector that finds `el` again after its view is rebuilt: its id, or its first data-* hook,
+ * scoped to its task row when it sits in one. Null when it has neither.
+ */
+export function controlKey(el: Pick<Element, 'id' | 'attributes' | 'closest'>): string | null {
+  // A quoted CSS string, so any id or value makes a valid selector (no CSS.escape in node tests).
+  const q = (v: string) => `"${v.replace(/["\\]/g, '\\$&').replace(/[\n\r\f]/g, c => `\\${c.charCodeAt(0).toString(16)} `)}"`;
+  if (el.id) return `[id=${q(el.id)}]`;
+  const a = Array.from(el.attributes).find(x => x.name.startsWith('data-') && x.name !== 'data-drop');
+  if (!a) return null;
+  const own = a.value ? `[${a.name}=${q(a.value)}]` : `[${a.name}]`;
+  const row = a.name === 'data-id' ? null : el.closest('.row[data-id]')?.getAttribute('data-id');
+  return row ? `.row[data-id=${q(row)}] ${own}` : own;
+}
+
+/**
+ * Where focus goes after a view is rebuilt: 'back' to the control it was on, 'box' (the view's main
+ * input), or 'stay' when it sits on a live element outside the view. First open always gets the box.
+ */
+export function pickFocus(again: boolean, key: string | null, found: boolean, liveOutside: boolean): 'back' | 'box' | 'stay' {
+  if (!again) return 'box';
+  if (key) return found ? 'back' : 'box';
+  return liveOutside ? 'stay' : 'box';
+}

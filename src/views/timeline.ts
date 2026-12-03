@@ -17,7 +17,8 @@ import { color } from './calendar';
 
 const LABEL: Record<TlRange, [string, string, string]> = { day: ['D', 'Day', 'day'], week: ['W', 'Week', 'week'], '2week': ['2W', '2 weeks', 'two weeks'], month: ['M', 'Month', 'month'] };
 /** Minimum column width: an hour in the day range, else a day. Wider screens stretch the columns. */
-const COLW: Record<TlRange, number> = { day: 56, week: 72, '2week': 56, month: 44 };
+// Month is 48: a one-day bar is 44px wide (column minus 4px) plus its 2px margin, so it stays inside its day.
+const COLW: Record<TlRange, number> = { day: 56, week: 72, '2week': 56, month: 48 };
 /** Lists folded shut on this page (until reload). */
 const folded = new Set<string>();
 /** Range and first day of the last render, to keep the scroll position across re-renders. */
@@ -67,7 +68,7 @@ export function renderTimeline() {
   // What a focus mark says, in its aria-label and in its popover.
   const markInfo = (f: FocusRecord) => {
     const d = new Date(f.start);
-    return { name: f.taskId ? S.tasks[f.taskId]?.title || f.task || 'Untitled' : 'Unlinked', when: `${fmtDue(ymd(d))}, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, mins: fmtMins(f.mins) };
+    return { name: f.taskId ? S.tasks[f.taskId]?.title || f.task || 'Untitled' : f.task || 'Unlinked', when: `${fmtDue(ymd(d))}, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, mins: fmtMins(f.mins) };
   };
   const focusLane = `<div class="tl-row tl-focus"><div class="tl-name">${I.focus}<span class="tt">Focus</span></div>${track(marks.map((m, i) => {
     const { name, when, mins } = markInfo(m.f);

@@ -1,8 +1,9 @@
-import { $, esc } from '../lib/util';
+import { $, controlKey, esc, pickFocus } from '../lib/util';
 import { fmtDue } from '../lib/dates';
 import { DUE_PRESETS, isEmptyFilter, mergeFilter, takeTokens, type DoneState, type DuePreset, type Filter } from '../lib/filter';
 import { S, allTags, inboxId, listName, searchHits, sortTasks, ui, userLists } from '../store';
 import { renderSide } from './side';
+import { render } from '../app';
 import { saveChanges, saveNew } from './saved';
 import { I, emptyArt } from '../ui/icons';
 import { closePop, menu, popover, type MenuItem } from '../ui/popover';
@@ -34,7 +35,12 @@ function chipText(k: Field, f: Filter): string | null {
 }
 
 export function renderSearch() {
-  const main = $('#main');
+  const main = $('#main'), was = document.activeElement as HTMLInputElement | null;
+  // A re-render of open Search keeps focus on the same control; only the first open focuses the box.
+  // render() rebuilds the side panel first, so a side row that had focus is already gone (activeElement is body).
+  const again = !!document.getElementById('s-in'), inMain = !!was && main.contains(was);
+  const key = again && inMain ? controlKey(was!) : null, liveOutside = !!was && was !== document.body && !inMain;
+  const caret = was?.id === 's-in' ? [was.selectionStart, was.selectionEnd] : null;
   main.innerHTML = `<div class="topbar"><button class="icon-btn menu-toggle" id="menu-btn" aria-label="Lists">${I.menu}</button><h1 id="s-h">Search</h1></div><div class="content"><label class="search-box">${I.search}<input id="s-in" aria-label="Search tasks" placeholder="Search, or filter: !high #tag ^List due:today" value="${esc(ui.query)}" autocomplete="off"></label><div class="f-row" id="s-f" role="group" aria-label="Filters"></div><div id="s-res"></div></div>`;
   const inp = $<HTMLInputElement>('#s-in'), row = $('#s-f'), res = $('#s-res');
   $('#menu-btn').onclick = () => { ui.sideOpen = true; renderSide(); };
@@ -57,8 +63,10 @@ export function renderSearch() {
 
   /** Set the filter, redraw, and put focus back on `focus` (or Add filter when that chip is gone). */
   const set = (f: Filter, focus?: string) => {
-    ui.filter = mergeFilter({}, f); edited(); chips(); results();
-    if (focus) (row.querySelector<HTMLElement>(focus) || row.querySelector<HTMLElement>('[data-add]'))?.focus();
+    ui.filter = mergeFilter({}, f); edited();
+    // A re-render replaced this view while a menu was open: draw the new view, not the detached old one.
+    const r: HTMLElement | null = row.isConnected ? (chips(), results(), row) : (render(), document.getElementById('s-f'));
+    if (focus) (r?.querySelector<HTMLElement>(focus) || r?.querySelector<HTMLElement>('[data-add]'))?.focus();
   };
 
   /** Move typed filter tokens into chips. Only with the caret at the end while typing, so editing mid-text never jumps. */
@@ -156,5 +164,11 @@ export function renderSearch() {
   // Never rewrite the box mid-IME: it cancels composition. keyCode 229 is Safari's composing Enter.
   inp.oninput = e => { edited(); if (!(e as InputEvent).isComposing) take(false); results(); };
   inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { take(true); results(); } };
-  chips(); results(); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+  chips(); results();
+  const back = key ? main.querySelector<HTMLElement>(key) : null, end = inp.value.length;
+  const to = pickFocus(again, key, !!back, liveOutside);
+  if (to === 'back') back!.focus();
+  // Control gone, or back but disabled or hidden so focus() did nothing: the box.
+  if (to === 'box' || (to === 'back' && document.activeElement !== back)) inp.focus();
+  if (document.activeElement === inp) inp.setSelectionRange(caret?.[0] ?? end, caret?.[1] ?? end);
 }
