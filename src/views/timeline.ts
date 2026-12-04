@@ -5,7 +5,7 @@
  * on touch, press and hold first. Keyboard: arrows on a focused bar.
  * src/timeline.ts has the logic.
  */
-import { $, esc } from '../lib/util';
+import { $, controlKey, esc } from '../lib/util';
 import { SNAP } from '../calendar';
 import { DOW, MON, TODAY, fmtDue, fmtTime, todayD, ymd } from '../lib/dates';
 import { DEFAULT_DUR, fromMin, toMin } from '../calendar';
@@ -142,6 +142,9 @@ export function renderTimeline() {
   const key = r + days[0], old = main.querySelector<HTMLElement>('.tl-scroll');
   const keep = key === lastKey && old ? [old.scrollLeft, old.scrollTop] : null;
   lastKey = key;
+  // A re-render (a sync after a drag or key move, say) keeps focus on the same control. Bars share data-id with their name cell.
+  const was = document.activeElement as HTMLElement | null;
+  const fk = was && main.contains(was) ? (was.classList.contains('tl-bar') ? `.tl-bar[data-id="${CSS.escape(was.dataset.id!)}"]` : controlKey(was)) : null;
   const word = LABEL[r][2];
   main.innerHTML = `
     <div class="topbar">
@@ -194,6 +197,7 @@ export function renderTimeline() {
     popover(b, `<h4>${esc(name)}</h4><p class="hint tl-pop">${esc(when)} · <span class="mono">${esc(mins)}</span></p>`, 240);
   });
 
+  if (fk) main.querySelector<HTMLElement>(fk)?.focus({ preventScroll: true });
   const sc = main.querySelector<HTMLElement>('.tl-scroll')!;
   if (keep) { sc.scrollLeft = keep[0]!; sc.scrollTop = keep[1]!; return; }
   // Open on today: its column (or the hour before now) one gutter (--gut) after the sticky name column, so the day before peeks in.
@@ -238,6 +242,7 @@ function activate(d: Drag) {
 function onMove(e: PointerEvent) {
   const d = drag; if (!d || e.pointerId !== d.pointerId) return;
   if (!d.tr.isConnected) return cancel(); // a sync re-render replaced the track: its position is gone
+  if (!d.touch && e.buttons === 0) return cancel(); // the mouse button came up where we never saw pointerup (outside the window)
   if (!d.active) {
     const moved = Math.hypot(e.clientX - d.x0, e.clientY - d.y0);
     if (d.touch) { if (moved > 8) cancel(); return; }
@@ -282,3 +287,5 @@ function cleanup() {
 
 // While a touch drag is active, stop the page from scrolling under it.
 document.addEventListener('touchmove', e => { if (drag?.active) e.preventDefault(); }, { passive: false });
+// A hold must not open the system menu (Android, Windows touch); iOS is covered by -webkit-touch-callout.
+document.addEventListener('contextmenu', e => { if (drag) { e.preventDefault(); e.stopPropagation(); } }, true);

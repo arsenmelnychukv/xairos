@@ -199,6 +199,9 @@ describe('dragBlock', () => {
     expect(dragBlock(600, 60, 'move', 2)).toEqual({ min: 630, dur: 60 });
     expect(dragBlock(600, 60, 'move', -100)).toEqual({ min: 0, dur: 60 });
     expect(dragBlock(1380, 60, 'move', 4)).toEqual({ min: 1380, dur: 60 });
+    // 23:30 for an hour runs past midnight: Right keeps it, Left moves it back one step.
+    expect(dragBlock(1410, 60, 'move', 1)).toEqual({ min: 1410, dur: 60 });
+    expect(dragBlock(1410, 60, 'move', -1)).toEqual({ min: 1395, dur: 60 });
   });
   it('end changes the length, at least one step', () => {
     expect(dragBlock(600, 60, 'end', 2)).toEqual({ min: 600, dur: 90 });

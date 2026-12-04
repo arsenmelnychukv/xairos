@@ -128,7 +128,8 @@ export function dragSpan(start: Ymd | null | undefined, due: Ymd, part: Part, n:
 /** A timed block (day range) after dragging `part` by `n` steps of `SNAP` minutes: it stays inside its day and at least one step long. */
 export function dragBlock(min: number, dur: number, part: Part, n: number): { min: number; dur: number } {
   const d = n * SNAP, end = Math.min(1440, min + Math.max(SNAP, dur)); // a block under one step counts as one step
-  if (part === 'move') return { min: clampMin(min + d, dur), dur };
+  // Clamp by the part inside the day, so a block that runs past midnight never jumps back on a move.
+  if (part === 'move') return { min: clampMin(min + d, Math.min(dur, 1440 - min)), dur };
   if (part === 'end') return { min, dur: Math.max(SNAP, Math.min(1440 - min, end - min + d)) };
   const m = Math.max(0, Math.min(end - SNAP, min + d));
   return { min: m, dur: end - m };

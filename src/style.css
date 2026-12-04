@@ -483,10 +483,11 @@ body.tl-dragging{cursor:grabbing}
   .blk{padding:1px 3px 1px 6px;font-size:11px}
   .blk .bs{display:none}
 }
-/* 360px phones: a cross-month two-week title ("Nov 23–Dec 6") is about 15px too wide at 18px. */
+/* 360px phones: a cross-month two-week title ("Nov 30–Dec 13") measured 118px in a 113px slot at 16px. */
 @media (max-width:380px){
   .topbar:has(#tl-range){gap:2px}
-  .topbar:has(#tl-range) h1{font-size:16px}
+  .topbar:has(#tl-range) h1{font-size:15px}
+  #tl-today{padding:0 8px}
 }
 
 /* ===== matrix: four ground-coloured quadrants; rows are the Today cards; the header is Onest 600 with a Martian count ===== */
