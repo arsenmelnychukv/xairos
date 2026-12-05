@@ -44,7 +44,6 @@ function draw(anchor: Element, list: ApiToken[], fresh: string | null) {
     try { await server.tokens!.revoke(session!.token, b.dataset.rev!); draw(anchor, list.filter(t => t.id !== b.dataset.rev), null); toast('Token revoked'); }
     catch (e) { toast((e as Error).message); }
   });
-  p.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
 }
 
 /** Step-by-step for the Shortcuts app. */

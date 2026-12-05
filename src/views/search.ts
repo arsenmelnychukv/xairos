@@ -83,7 +83,7 @@ export function renderSearch() {
     if (!q && !on) { res.innerHTML = `<div class="empty">${emptyArt}<span>Find anything by title, description or #tag, or add a filter</span></div>`; return; }
     const hits = searchHits(ui.filter, ui.query, false);
     res.innerHTML = hits.length
-      ? `<div class="sec-h" style="cursor:default"><span class="n">${hits.length}</span> result${hits.length > 1 ? 's' : ''}</div><div class="search-res">` + sortTasks(hits).map(t => rowHtml(t, { showList: true, q: ui.query.trim() })).join('') + '</div>'
+      ? `<div class="sec-h" style="cursor:default"><span class="n">${hits.length}</span> result${hits.length > 1 ? 's' : ''}</div><div class="search-res" role="list" aria-label="Search results">` + sortTasks(hits).map(t => rowHtml(t, { showList: true, q: ui.query.trim() })).join('') + '</div>'
       : `<div class="empty"><span>${q ? `No results for “${esc(ui.query)}”` : 'No tasks match these filters'}</span></div>`;
     bindRows(res, false);
   };
@@ -132,7 +132,6 @@ export function renderSearch() {
     $('[data-ok]', p).onclick = ok;
     $('[data-clr]', p).onclick = () => done(null);
     [a, b].forEach(x => { x.oninput = () => { err.textContent = ''; }; x.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } }; });
-    p.addEventListener('keydown', e => { if (e.key === 'Escape') { closePop(); (anchor as HTMLElement).focus(); } });
     a.focus();
   }
 

@@ -47,7 +47,7 @@ This file covers what is missing before xairos is a complete product, and ideas 
   - ~~Custom offsets.~~ Done (`src/reminders.ts`): any number of minutes, hours or days, up to 5 per task, and whole days keep the clock time across DST.
   - Absolute reminder times.
   - Location reminders (mobile).
-  - Daily digest ("Your day at 8:00").
+  - ~~Daily digest ("Your day at 8:00").~~ Done (`src/digest.ts`).
   - Nag or repeat until acknowledged.
 - **Sharing:**
   - Invite links and pending invites for people without an account, sent by email.
@@ -60,13 +60,13 @@ This file covers what is missing before xairos is a complete product, and ideas 
   - Kanban with custom columns (sections) instead of date buckets.
   - Real nested subtasks (parent and child tasks, not just checklist items).
   - Tags with colours and nesting.
-  - Smart filters ("priority ≥ medium AND #work AND due ≤ 7 days").
+  - ~~Smart filters ("priority ≥ medium AND #work AND due ≤ 7 days").~~ Done (`src/lib/filter.ts`).
 - **Views:**
   - Calendar week, day and 3-day views with time blocks; drag to set times and resize to set duration.
-  - Timeline (Gantt) view.
+  - ~~Timeline (Gantt) view.~~ Done, with drag (`src/views/timeline.ts`).
   - ~~Year heatmap for habits.~~ Done (`src/views/habit-detail.ts`).
 - **Task fields:** start date with duration, estimated Pomodoros, attachments (files and images), links with previews, Markdown description.
-- **Search:** filters (list, tag, date range, completed), saved searches and a command palette (Ctrl+K).
+- **Search:** ~~filters (list, tag, date range, completed), saved searches and a command palette (Ctrl+K).~~ Done (`src/views/search.ts`, `saved.ts`, `palette.ts`).
 - **Habits:**
   - ~~Goal per day (e.g. 8 glasses), weekly frequency ("3× per week") and reminders.~~ Done (`src/habits.ts`).
   - Notes per check-in. ~~Stats (completion rate, best streak).~~ Done (habit detail page).
@@ -80,9 +80,9 @@ This file covers what is missing before xairos is a complete product, and ideas 
 ### P1: quality
 
 - **Accessibility:**
-  - Keyboard navigation in lists (↑/↓, Space to complete, Enter to open).
-  - Focus trapping in popovers, ARIA roles for menus and the tree.
-  - Screen-reader labels for icon-only buttons; contrast checks on the `--t3` greys.
+  - ~~Keyboard navigation in lists (↑/↓, Space to complete, Enter to open).~~ Done (`src/views/tasks.ts`, `side.ts`).
+  - ~~Focus handling in popovers, ARIA roles for menus and the sidebar.~~ Done (`src/ui/popover.ts`); popovers stay non-modal by design.
+  - ~~Screen-reader labels for icon-only buttons.~~ Done. Still open: contrast checks on the `--t3` greys (calendar `.done` fails), a VoiceOver pass.
 - **Touch:** ~~touch drag-and-drop (pointer events with long-press)~~ done; swipe to complete or schedule, larger tap targets.
 - **i18n:** strings live inline. Move them to a dictionary, add plural rules, and support a locale-aware week start (Monday vs Sunday).
 - **Performance:** `render()` rebuilds the whole view. Fine at ~1k tasks; beyond that use keyed diffing (lit-html, Preact or Svelte) and virtualised lists.

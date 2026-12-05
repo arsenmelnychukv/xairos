@@ -71,5 +71,4 @@ export async function digestPanel(anchor: Element) {
       toast(setting.on ? 'Daily digest on' : 'Daily digest off');
     } catch (e) { toast((e as Error).message); }
   };
-  p.addEventListener('keydown', e => { if (e.key === 'Escape') { closePop(); (anchor as HTMLElement).focus(); } });
 }

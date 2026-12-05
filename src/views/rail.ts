@@ -4,7 +4,7 @@ import { COLORS, S, allTasks, avatarHtml, canWrite, inboxId, me, prefs, savePref
 import { planImport, readHabitFile, type ImportResult } from '../lib/import-habits';
 import { Sync, doSync, pendingCount } from '../sync/engine';
 import { I } from '../ui/icons';
-import { closePop, menu, popover } from '../ui/popover';
+import { closePop, menu, menuKeys, popover } from '../ui/popover';
 import { toast } from '../ui/toast';
 import { isDark, themeMenu } from '../ui/theme';
 import { askNotify } from './reminders';
@@ -52,7 +52,7 @@ export function renderRail() {
   // The χ mark on top, the views, then sync, theme and the account at the bottom (Gate A shell).
   rail.innerHTML = `<span class="logo"><img src="${markUrl}" alt="xairos" width="30" height="30"></span>` +
     NAV.map(({ route: k, name: n, icon: ic, hash }) => { const href = k === 'tasks' ? '#/tasks/' + encodeURIComponent(ui.listKey) : hash; return `<a class="rail-btn ${ui.route === k ? 'on' : ''}" data-k="${k}" href="${href}" aria-label="${n}" ${ui.route === k ? 'aria-current="page"' : ''}>${ic}<span class="tip">${n}</span></a>`; }).join('') +
-    `<button class="rail-btn" id="pal-btn" aria-label="Command palette" aria-haspopup="dialog">${I.command}<span class="tip">Command palette · ${PALETTE_HINT}</span></button><div class="grow"></div><button class="rail-btn sync" id="sync-btn" aria-label="Sync now"></button><button class="rail-btn" id="theme-btn" aria-label="Theme">${isDark() ? I.sun : I.moon}<span class="tip">Theme</span></button><button class="rail-btn" id="acct-btn" aria-label="Account">${avatarHtml(sess().user)}</button>`;
+    `<button class="rail-btn" id="pal-btn" aria-label="Command palette" aria-haspopup="dialog">${I.command}<span class="tip">Command palette · ${PALETTE_HINT}</span></button><div class="grow"></div><button class="rail-btn sync" id="sync-btn" aria-label="Sync now"></button><button class="rail-btn" id="theme-btn" aria-label="Theme" aria-haspopup="dialog" aria-expanded="false">${isDark() ? I.sun : I.moon}<span class="tip">Theme</span></button><button class="rail-btn" id="acct-btn" aria-label="Account" aria-haspopup="menu" aria-expanded="false">${avatarHtml(sess().user)}</button>`;
   updateSyncBtn($('#sync-btn'));
   $('#pal-btn').onclick = openPalette;
   $('#sync-btn').onclick = () => doSync();
@@ -79,14 +79,8 @@ function accountMenu(anchor: Element) {
     <div class="sep"></div>
     <div class="mi" data-a="switch">${I.users}Use another account</div>
     <div class="mi danger" data-a="out">${I.close}Sign out</div>
-    <div class="mi danger" data-a="delete">${I.trash}Delete account…</div>`, 260);
-  // Keyboard: Tab reaches each item; Enter or Space picks one, Escape closes.
-  p.querySelectorAll<HTMLElement>('[data-a]').forEach(el => {
-    el.tabIndex = 0; el.setAttribute('role', 'button');
-    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } };
-  });
-  p.addEventListener('keydown', e => { if (e.key === 'Escape') { closePop(); (anchor as HTMLElement).focus(); } });
-  p.querySelector<HTMLElement>('[data-a]')?.focus();
+    <div class="mi danger" data-a="delete">${I.trash}Delete account…</div>`, 260, 'menu');
+  menuKeys(p);
   p.querySelectorAll<HTMLElement>('[data-a]').forEach(el => el.onclick = async () => {
     const a = el.dataset.a; closePop();
     if (a === 'sync') doSync();

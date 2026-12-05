@@ -44,35 +44,50 @@ export function renderSide() {
   if (ui.route !== 'tasks' && ui.route !== 'search') { side.style.display = 'none'; return; }
   const onKey = (key: string) => ui.route === 'tasks' && ui.listKey === key;
   side.style.display = '';
+  const fa = document.activeElement as HTMLElement | null;
+  const refocus = fa && side.contains(fa) && (fa.dataset.k || fa.dataset.ss) ? { k: fa.dataset.k, ss: fa.dataset.ss } : null;
   side.classList.toggle('open', ui.sideOpen);
   $('#scrim').classList.toggle('on', ui.sideOpen);
   const todayIco = I.today.replace('DD', String(todayD().getDate()));
   const ico = (s: string) => s.replace('<svg', '<svg class="ico"');
-  const nav = (key: string, icon: string, name: string, drop = '', cnt = true) =>
-    `<div class="nav-item ${onKey(key) ? 'on' : ''}" data-k="${esc(key)}" ${drop}>${icon}<span class="name">${esc(name)}</span>${cnt ? `<span class="cnt">${countFor(key) || ''}</span>` : ''}</div>`;
+  // Each item is its own Tab stop with a spoken name and count; the active one is aria-current.
+  const a11y = (key: string, name: string, n: number, extra = '') =>
+    `tabindex="0" role="link" aria-label="${esc(name + (n ? `, ${n} task${n > 1 ? 's' : ''}` : '') + extra)}"${onKey(key) ? ' aria-current="page"' : ''}`;
+  const nav = (key: string, icon: string, name: string, drop = '', cnt = true) => {
+    const n = cnt ? countFor(key) : 0;
+    return `<div class="nav-item ${onKey(key) ? 'on' : ''}" data-k="${esc(key)}" ${drop} ${a11y(key, name, n)}>${icon}<span class="name">${esc(name)}</span>${cnt ? `<span class="cnt">${n || ''}</span>` : ''}</div>`;
+  };
   const lc = prefs.sideClosed.lists, tagsClosed = prefs.sideClosed.tags;
   const anyShared = Object.values(S.lists).some(l => isShared(l) && !l.removed);
-  const listRow = (l: List) => `<div class="nav-item ${onKey(l.id) ? 'on' : ''}" data-k="${l.id}" data-list="${l.id}" data-drop="list" data-v="${l.id}"><span class="dot" style="background:rgb(${tc(l.color)})"></span><span class="name">${esc(l.name)}</span>${isShared(l) ? `<span class="shared" title="${l.ownerId === me() ? 'Shared' : 'Shared by ' + esc(userName(l.ownerId))}">${I.users}</span>` : ''}<span class="cnt">${countFor(l.id) || ''}</span></div>`;
+  const listRow = (l: List) => { const n = countFor(l.id); return `<div class="nav-item ${onKey(l.id) ? 'on' : ''}" data-k="${l.id}" data-list="${l.id}" data-drop="list" data-v="${l.id}" ${a11y(l.id, l.name, n, isShared(l) ? ', shared' : '')} aria-keyshortcuts="Shift+F10"><span class="dot" style="background:rgb(${tc(l.color)})"></span><span class="name">${esc(l.name)}</span>${isShared(l) ? `<span class="shared" title="${l.ownerId === me() ? 'Shared' : 'Shared by ' + esc(userName(l.ownerId))}">${I.users}</span>` : ''}<span class="cnt">${n || ''}</span></div>`; };
   const saved = savedSearches(), sc = prefs.sideClosed.saved;
   const savedRow = (x: SavedSearch) => {
     const on = ui.route === 'search' && ui.saved === x.id && !ui.savedEdited, n = searchHits(x.filter || {}, x.text || '').length;
     return `<div class="nav-item ${on ? 'on' : ''}" data-ss="${esc(x.id)}" data-drop="search" data-v="${esc(x.id)}" tabindex="0" role="button" aria-keyshortcuts="Shift+F10"${on ? ' aria-current="true"' : ''}>${ico(I.search)}<span class="name">${esc(x.name)}</span><span class="cnt">${n || ''}</span></div>`;
   };
   const savedHtml = saved.length ? `<div class="side-head ${sc ? 'closed' : ''}"><span class="caret" data-fold="saved" role="button" tabindex="0" aria-expanded="${!sc}">Saved searches ${I.caret}</span></div>${sc ? '' : saved.map(savedRow).join('')}<div class="side-sep"></div>` : '';
-  side.innerHTML = `<div class="side-brand"><img class="wm wm-dark" src="${wmDark}" alt="xairos" height="22"><img class="wm wm-light" src="${wmLight}" alt="xairos" height="22"></div><div class="side-scroll">
+  side.innerHTML = `<div class="side-brand"><img class="wm wm-dark" src="${wmDark}" alt="xairos" height="22"><img class="wm wm-light" src="${wmLight}" alt="xairos" height="22"></div><nav class="side-scroll" aria-label="Lists">
     ${nav('today', ico(todayIco), 'Today', 'data-drop="smart" data-v="today"')}${nav('tomorrow', ico(I.tomorrow), 'Tomorrow', 'data-drop="smart" data-v="tomorrow"')}${nav('week', ico(I.week), 'Next 7 Days')}${nav(inboxId(), ico(I.inbox), 'Inbox', `data-drop="list" data-v="${inboxId()}"`)}
     ${anyShared ? nav('assigned', ico(I.person), 'Assigned to Me') : ''}
     <div class="side-sep"></div>
     ${savedHtml}
-    <div class="side-head ${lc ? 'closed' : ''}"><span class="caret" data-fold="lists">Lists ${I.caret}</span><button id="add-list" aria-label="Add list">${I.plus}</button></div>
+    <div class="side-head ${lc ? 'closed' : ''}"><span class="caret" data-fold="lists" role="button" tabindex="0" aria-expanded="${!lc}">Lists ${I.caret}</span><button id="add-list" aria-label="Add list">${I.plus}</button></div>
     ${lc ? '' : userLists().map(listRow).join('')}
-    <div class="side-head ${tagsClosed ? 'closed' : ''}"><span class="caret" data-fold="tags">Tags ${I.caret}</span></div>
+    <div class="side-head ${tagsClosed ? 'closed' : ''}"><span class="caret" data-fold="tags" role="button" tabindex="0" aria-expanded="${!tagsClosed}">Tags ${I.caret}</span></div>
     ${tagsClosed ? '' : (allTags().map(t => nav('tag:' + t, ico(I.tag), t, `data-drop="tag" data-v="${esc(t)}"`)).join('') || '<div class="nav-item" style="color:var(--text-3);cursor:default;font-size:13px">Type #tag when adding tasks</div>')}
     <div class="side-sep"></div>
     ${nav('all', ico(I.list), 'All')}${nav('completed', ico(I.done), 'Completed', '', false)}${nav('trash', ico(I.trash), 'Trash', 'data-drop="trash"', false)}
-  </div>`;
-  side.querySelectorAll<HTMLElement>('.nav-item[data-k]').forEach(el => el.onclick = () => go('#/tasks/' + encodeURIComponent(el.dataset.k!)));
+  </nav>`;
+  side.querySelectorAll<HTMLElement>('.nav-item[data-k]').forEach(el => {
+    el.onclick = () => go('#/tasks/' + encodeURIComponent(el.dataset.k!));
+    el.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
+      else if (el.dataset.list && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); listMenu(el, el.dataset.list); }
+    };
+  });
   side.querySelectorAll<HTMLElement>('[data-list]').forEach(el => el.oncontextmenu = e => { e.preventDefault(); listMenu(el, el.dataset.list!); });
+  // Opening an item re-renders the panel; keep keyboard focus on the same item.
+  if (refocus && (ui.sideOpen || innerWidth > 760)) side.querySelector<HTMLElement>(`[data-k="${CSS.escape(refocus.k || '')}"], [data-ss="${CSS.escape(refocus.ss || '')}"]`)?.focus({ preventScroll: true });
   side.querySelectorAll<HTMLElement>('[data-ss]').forEach(el => {
     const id = el.dataset.ss!;
     el.onclick = () => openSaved(id);
@@ -90,11 +105,14 @@ export function renderSide() {
 
 export function initSide() { $('#scrim').onclick = () => { ui.sideOpen = false; renderSide(); }; }
 
+/** Spoken names for COLORS, same order. */
+const COLOR_NAMES = ['Blue', 'Red', 'Amber', 'Green', 'Purple', 'Teal', 'Pink', 'Grey'];
+
 function listDialog(anchor: Element, list?: List) {
   let color = list?.color || COLORS[0]!;
-  const p = popover(anchor, `<h4>${list ? 'Edit List' : 'Add List'}</h4><input class="dlg-input" placeholder="Name" value="${esc(list?.name || '')}"><div class="swatches">${COLORS.map(c => `<button data-c="${c}" style="background:rgb(${tc(c)});color:rgb(${tc(c)})" class="${c === color ? 'on' : ''}" aria-label="Color"></button>`).join('')}</div><div class="btns"><button class="btn sec" data-x>Cancel</button><button class="btn pri" data-ok>Save</button></div>`, 260);
+  const p = popover(anchor, `<h4>${list ? 'Edit List' : 'Add List'}</h4><input class="dlg-input" aria-label="Name" placeholder="Name" value="${esc(list?.name || '')}"><div class="swatches" role="group" aria-label="Colour">${COLORS.map((c, i) => `<button data-c="${c}" style="background:rgb(${tc(c)});color:rgb(${tc(c)})" class="${c === color ? 'on' : ''}" aria-label="${COLOR_NAMES[i] || 'Colour'}" aria-pressed="${c === color}"></button>`).join('')}</div><div class="btns"><button class="btn sec" data-x>Cancel</button><button class="btn pri" data-ok>Save</button></div>`, 260);
   const inp = $<HTMLInputElement>('input', p); inp.focus();
-  p.querySelectorAll<HTMLElement>('[data-c]').forEach(b => b.onclick = () => { color = b.dataset.c!; p.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b)); });
+  p.querySelectorAll<HTMLElement>('[data-c]').forEach(b => b.onclick = () => { color = b.dataset.c!; p.querySelectorAll('[data-c]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); });
   const ok = () => {
     const n = inp.value.trim(); if (!n) return;
     if (list) upd('lists', { ...list, name: n, color });

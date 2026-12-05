@@ -3,6 +3,7 @@ import { byColumn, columnsOf, moveColumn } from '../kanban';
 import { closePop, menu, promptPop } from '../ui/popover';
 import { toast } from '../ui/toast';
 import { $, esc, uid } from '../lib/util';
+import { navIndex } from '../lib/listnav';
 import { DOW, MON, TODAY, addDays, fmtDue, parseYmd, todayD, ymd } from '../lib/dates';
 import { pinnedTz } from '../lib/tz';
 import { repeatLabel } from '../recurrence';
@@ -57,9 +58,9 @@ export function rowHtml(t: Task, opts: { showList?: boolean; drop?: boolean; q?:
   const p = t.priority ? 'p' + t.priority : '';
   const ro = !canWrite(t.listId);
   const items = t.items?.length ? `<span class="sub">${I.sub}${t.items.filter(i => i.done).length}/${t.items.length}</span>` : '';
-  const note = t.desc ? `<span title="Has description">${I.note}</span>` : '';
-  const rep = t.repeat && !t.done ? `<span title="${esc(repeatLabel(t.repeat))}">${I.repeat}</span>` : '';
-  const bell = t.reminders?.length && t.due && !t.done ? `<span title="Reminder">${I.bell}</span>` : '';
+  const note = t.desc ? `<span role="img" aria-label="Has description" title="Has description">${I.note}</span>` : '';
+  const rep = t.repeat && !t.done ? `<span role="img" aria-label="${esc(repeatLabel(t.repeat))}" title="${esc(repeatLabel(t.repeat))}">${I.repeat}</span>` : '';
+  const bell = t.reminders?.length && t.due && !t.done ? `<span role="img" aria-label="Reminder" title="Reminder">${I.bell}</span>` : '';
   const who = t.assignee ? avatarHtml(userOf(t.assignee)) : '';
   const showList = opts.showList && t.listId !== inboxId() ? `<span>${esc(listName(t.listId))}</span>` : '';
   let title = esc(t.title || 'Untitled');
@@ -67,16 +68,40 @@ export function rowHtml(t: Task, opts: { showList?: boolean; drop?: boolean; q?:
     const re = new RegExp('(' + esc(opts.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
     title = title.replace(re, '<mark>$1</mark>');
   }
-  return `<div class="row ${t.done ? 'done' : ''} ${ui.sel === t.id ? 'sel' : ''}" data-id="${t.id}" ${opts.drop ? 'data-drop="row"' : ''}>
-    <button class="cb ${p} ${t.done ? 'on' : ''}" data-cb aria-label="Complete" ${ro ? 'disabled' : ''}>${I.check}</button>
+  const name = [t.title || 'Untitled', t.done && 'completed', t.due && 'due ' + dueText(t), PRIO_NAME[t.priority || 0] && PRIO_NAME[t.priority || 0] + ' priority'].filter(Boolean).join(', ');
+  // Rows are list items with a roving tabindex (bindRows); the checkbox is reached by Space on the row, so it leaves the Tab order.
+  return `<div class="row ${t.done ? 'done' : ''} ${ui.sel === t.id ? 'sel' : ''}" data-id="${t.id}" ${opts.drop ? 'data-drop="row"' : ''} role="listitem" tabindex="-1" aria-label="${esc(name)}" aria-keyshortcuts="Enter Space Shift+F10"${ui.sel === t.id ? ' aria-current="true"' : ''}>
+    <button class="cb ${p} ${t.done ? 'on' : ''}" data-cb role="checkbox" aria-checked="${!!t.done}" aria-label="Complete ${esc(t.title || 'Untitled')}" tabindex="-1" ${ro ? 'disabled' : ''}>${I.check}</button>
     <span class="pm ${p}" aria-hidden="true"></span>
     <div class="title">${title}</div>
     <div class="meta">${items}${note}${rep}${bell}${(t.tags || []).slice(0, 2).map(g => `<span class="tag">${esc(g)}</span>`).join('')}${showList}${t.due ? `<span class="due ${dueCls(t)}">${esc(dueText(t))}${pinnedTz(t) ? ' ' + I.globe : ''}</span>` : ''}${who}</div>
   </div>`;
 }
 
+/** A labelled list wrapper for row markup; nothing when there are no rows. */
+const listOf = (label: string, html: string) => html ? `<div role="list" aria-label="${esc(label)}">${html}</div>` : '';
+
+const PRIO_NAME: Record<number, string> = { 5: 'High', 3: 'Medium', 1: 'Low' };
+
+/** Rows to try focusing after a re-render: the focused task, then its neighbours (Space can move it out of the list). */
+let rowWant: string[] = [], rowWantAt = '';
+const shown = (el: HTMLElement) => el.getClientRects().length > 0;
+/** One keyboard group per board column, matrix quadrant or result list; else the whole view. */
+const groupOf = (r: HTMLElement, root: ParentNode) => (r.closest('.kcol, .quad, .search-res') || root) as ParentNode;
+const groupRows = (g: ParentNode) => [...g.querySelectorAll<HTMLElement>('.row[data-id]')].filter(shown);
+
+/** One Tab stop per group: the selected row if it is shown, else the first shown row. */
+function tabStops(root: ParentNode) {
+  const rows = [...root.querySelectorAll<HTMLElement>('.row[data-id]')];
+  new Set(rows.map(r => groupOf(r, root))).forEach(g => {
+    const gr = groupRows(g), stop = gr.find(r => r.dataset.id === ui.sel) || gr[0];
+    g.querySelectorAll<HTMLElement>('.row[data-id]').forEach(r => { r.tabIndex = r === stop ? 0 : -1; });
+  });
+}
+
 export function bindRows(root: ParentNode, draggable = true) {
-  root.querySelectorAll<HTMLElement>('.row[data-id]').forEach(r => {
+  const rows = [...root.querySelectorAll<HTMLElement>('.row[data-id]')];
+  rows.forEach(r => {
     const id = r.dataset.id!, t = S.tasks[id];
     r.onclick = e => { if ((e.target as Element).closest('[data-cb]')) return; select(id); };
     r.oncontextmenu = e => { e.preventDefault(); taskMenu(r, id); };
@@ -84,7 +109,29 @@ export function bindRows(root: ParentNode, draggable = true) {
     if (cb) cb.onclick = e => { e.stopPropagation(); toggleDone(id, r); };
     // On touch, holding a row without dragging opens its menu.
     if (draggable && t && !t.deleted && canWrite(t.listId)) makeDraggable(r, id, () => taskMenu(r, id));
+    r.addEventListener('focusin', () => {
+      const g = groupRows(groupOf(r, root)), i = g.indexOf(r);
+      g.forEach(x => { x.tabIndex = x === r ? 0 : -1; });
+      rowWant = [id, g[i + 1]?.dataset.id, g[i - 1]?.dataset.id].filter((x): x is string => !!x); rowWantAt = location.hash;
+    });
+    // A render removes the row (or Space hides it) without moving focus anywhere; only a real move elsewhere forgets it.
+    r.addEventListener('focusout', () => setTimeout(() => { if (r.isConnected && shown(r) && !r.classList.contains('leaving') && !r.contains(document.activeElement)) rowWant = []; }));
+    r.onkeydown = e => {
+      if (e.target !== r || e.ctrlKey || e.metaKey || e.altKey) return;
+      const g = groupRows(groupOf(r, root)), to = navIndex(e.key, g.indexOf(r), g.length);
+      if (to !== null) { e.preventDefault(); g[to]!.focus(); return; }
+      if (e.key === 'Enter') { e.preventDefault(); select(id); }
+      else if (e.key === ' ') { e.preventDefault(); if (cb && !cb.hasAttribute('disabled')) toggleDone(id, r); }
+      else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); taskMenu(r, id); }
+    };
   });
+  tabStops(root);
+  // Keyboard focus survives the re-render that replaced the focused row.
+  const a = document.activeElement;
+  // Same view only: after a route change the old row is gone on purpose.
+  if (rowWant.length && rowWantAt === location.hash && (!a || a === document.body)) {
+    for (const id of rowWant) { const r = rows.find(x => x.dataset.id === id && shown(x)); if (r) { r.focus({ preventScroll: true }); break; } }
+  }
 }
 
 export function renderTasks() {
@@ -112,8 +159,8 @@ export function renderTasks() {
     <div class="content" id="content">
       ${canAdd ? `<label class="qa"><svg class="plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><input id="qa" placeholder="Add task to “${esc(keyTitle(key))}”, press Enter to save." autocomplete="off"><span class="chips" id="qa-chips"></span></label>` : ''}
       ${board && l ? boardHtml(l, tasks) : secs.length ? (board
-        ? `<div class="kanban">${secs.map(s => `<div class="kcol" ${zone(s)}><div class="sec-h">${esc(s.name)} <span class="n">${s.tasks.length}</span></div>${rows(s)}</div>`).join('')}</div>`
-        : secs.map(s => { const closed = prefs.closed[key + ':' + s.id] ?? (s.id === 'done'); return `<div class="sec ${closed ? 'closed' : ''}" data-sec="${s.id}" ${zone(s)}><div class="sec-h">${I.caret}${esc(s.name)} <span class="n">${s.tasks.length}</span></div><div class="rows">${rows(s)}</div></div>`; }).join(''))
+        ? `<div class="kanban">${secs.map(s => `<div class="kcol" ${zone(s)}><div class="sec-h">${esc(s.name)} <span class="n">${s.tasks.length}</span></div>${listOf(s.name, rows(s))}</div>`).join('')}</div>`
+        : secs.map(s => { const closed = prefs.closed[key + ':' + s.id] ?? (s.id === 'done'); return `<div class="sec ${closed ? 'closed' : ''}" data-sec="${s.id}" ${zone(s)}><div class="sec-h" role="button" tabindex="0" aria-expanded="${!closed}">${I.caret}${esc(s.name)} <span class="n">${s.tasks.length}</span></div><div class="rows"${s.tasks.length ? ` role="list" aria-label="${esc(s.name)}"` : ''}>${rows(s)}</div></div>`; }).join(''))
       : `<div class="empty">${emptyArt}<b>${key === 'trash' ? 'Trash is empty' : key === 'completed' ? 'No completed tasks' : 'No tasks'}</b><span>${canAdd ? 'Add a task above. Try “Pay rent every month 9am !high”' : ''}</span></div>`}
     </div>`;
   $('#menu-btn').onclick = () => { ui.sideOpen = true; renderSide(); };
@@ -125,7 +172,9 @@ export function renderTasks() {
   main.querySelectorAll<HTMLElement>('[data-sec] > .sec-h').forEach(hd => hd.onclick = () => {
     const sec = hd.parentElement!, id = sec.dataset.sec!, k = key + ':' + id;
     const cur = prefs.closed[k] ?? (id === 'done'); prefs.closed[k] = !cur; savePrefs(); sec.classList.toggle('closed');
+    hd.setAttribute('aria-expanded', String(cur)); tabStops(main);
   });
+  main.querySelectorAll<HTMLElement>('[data-sec] > .sec-h').forEach(hd => hd.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hd.click(); } });
   bindRows(main, key !== 'trash');
   if (board && l) bindBoard(main, l);
   const qa = $<HTMLInputElement>('#qa');
@@ -146,11 +195,11 @@ function boardHtml(l: List, tasks: Task[]) {
   const done = tasks.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const row = (t: Task) => rowHtml(t, { drop: true });
   return `<div class="kanban">${cols.map(({ col, tasks: ts }) => `<div class="kcol" data-drop="zone" data-zone data-col="${esc(col.id)}">
-      <div class="sec-h">${esc(col.name)} <span class="n">${ts.length}</span>${rw ? `<button class="icon-btn kc-menu" data-kc="${esc(col.id)}" aria-label="Column options">${I.dots}</button>` : ''}</div>
-      ${ts.map(row).join('')}
+      <div class="sec-h">${esc(col.name)} <span class="n">${ts.length}</span>${rw ? `<button class="icon-btn kc-menu" data-kc="${esc(col.id)}" aria-label="Column options" aria-haspopup="menu" aria-expanded="false">${I.dots}</button>` : ''}</div>
+      ${listOf(col.name, ts.map(row).join(''))}
       ${rw ? `<button class="kc-add" data-kadd="${esc(col.id)}">${I.plus}Add task</button>` : ''}
     </div>`).join('')}
-    ${done.length ? `<div class="kcol done-col"><div class="sec-h">Completed <span class="n">${done.length}</span></div>${done.slice(0, 50).map(row).join('')}</div>` : ''}
+    ${done.length ? `<div class="kcol done-col"><div class="sec-h">Completed <span class="n">${done.length}</span></div>${listOf('Completed', done.slice(0, 50).map(row).join(''))}</div>` : ''}
     ${rw ? `<button class="kc-new" id="kc-new">${I.plus}Add column</button>` : ''}
   </div>`;
 }

@@ -25,7 +25,6 @@ function nameDialog(anchor: Element, title: string, value: string, then: (name: 
   $('[data-ok]', p).onclick = ok;
   $('[data-x]', p).onclick = () => { closePop(); back(); };
   inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) ok(); };
-  p.addEventListener('keydown', e => { if (e.key === 'Escape') { closePop(); back(); } });
 }
 
 /** Save the current Search as a new saved search ("Save", "Save as new"). */
