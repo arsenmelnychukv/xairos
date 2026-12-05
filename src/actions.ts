@@ -4,7 +4,8 @@ import { $, clone, uid } from './lib/util';
 import { TODAY, fmtDue, nextMonday, tomorrow } from './lib/dates';
 import { advanceRepeat } from './recurrence';
 import { shiftStart } from './timeline';
-import { S, canWrite, dueText, listName, ord, peopleOf, prefs, touch, ui } from './store';
+import { S, canWrite, dueText, hasList, listName, ord, peopleOf, prefs, touch, ui } from './store';
+import { colOf, columnsOf } from './kanban';
 import { menu } from './ui/popover';
 import { toast } from './ui/toast';
 import { playSound } from './ui/sounds';
@@ -74,10 +75,20 @@ export function taskMenu(anchor: Element, id: string) {
   menu(anchor, [
     ['Today', () => set({ due: TODAY() })], ['Tomorrow', () => set({ due: tomorrow() })], ['Next week', () => set({ due: nextMonday() })],
     ['Priority: High', () => set({ priority: 5 })], ['Priority: Medium', () => set({ priority: 3 })], ['Priority: Low', () => set({ priority: 1 })], ['Priority: None', () => set({ priority: 0 })],
+    ...(hasColumn(t) ? [['Move to column…', () => columnMenu(anchor, t)] as [string, () => void]] : []),
     ['Start focus', () => focusOn(id)],
     ['Duplicate', () => { touch({ ...clone(t), id: uid(), created: Date.now(), order: ord(t) + 1, done: false, doneAt: null }); render(); }],
     ['Delete', () => del(id)],
   ]);
+}
+
+/** Column controls show only for open, writable tasks whose list is in board view on this device. */
+export const hasColumn = (t: Task) => !t.done && !t.deleted && hasList(t.listId) && !!prefs.boards?.[t.listId] && canWrite(t.listId);
+
+/** Pick the task's kanban column. Used by the task menu and the detail pane. */
+export function columnMenu(anchor: Element, t: Task) {
+  const cols = columnsOf(S.lists[t.listId]), cur = colOf(cols, t).id;
+  menu(anchor, cols.map(c => [c.name, () => { touch(Object.assign(t, { col: c.id })); render(); }, c.id === cur]));
 }
 
 export function select(id: string) {

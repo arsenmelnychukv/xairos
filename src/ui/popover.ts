@@ -35,11 +35,11 @@ export function menu(anchor: Element, items: MenuItem[], rawHtml = false) {
   const p = popover(anchor, items.map(([label, , on], i) => `<div class="mi" data-i="${i}">${rawHtml ? label : esc(label)}${on ? tick : ''}</div>`).join(''), 210);
   p.querySelectorAll<HTMLElement>('.mi').forEach(el => {
     el.onclick = () => { const f = items[+el.dataset.i!]![1]; closePop(); f(); };
-    // Keyboard, as in the account menu: Tab between items, Enter or Space runs, Escape returns to the anchor.
+    // Keyboard, as in the account menu: Tab between items, Enter or Space runs, Escape returns to the anchor (and stops there, so the app's Escape doesn't also clear the selection).
     el.tabIndex = 0; el.setAttribute('role', 'button');
     el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } };
   });
-  p.addEventListener('keydown', e => { if (e.key === 'Escape') { closePop(); (anchor as HTMLElement).focus(); } });
+  p.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); (anchor as HTMLElement).focus(); } });
   p.querySelector<HTMLElement>('.mi')?.focus();
 }
 

@@ -8,6 +8,9 @@ export const DEFAULT_COLUMNS: KanbanColumn[] = [{ id: 'todo', name: 'To do' }, {
 
 export const columnsOf = (l: List | undefined): KanbanColumn[] => (l?.columns?.length ? l.columns : DEFAULT_COLUMNS);
 
+/** A task's column: its `col`, or the first column when unset or deleted. */
+export const colOf = (cols: KanbanColumn[], t: Task): KanbanColumn => cols.find(c => c.id === t.col) ?? cols[0]!;
+
 /**
  * Open tasks per column, in column order. A task without a column, or whose
  * column was deleted, sits in the first one.

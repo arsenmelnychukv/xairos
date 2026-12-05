@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkValue, countOn, dayLevel, doneInWeek, doneOn, habitReminder, habitStats, metWeekFill, missedYesterday, perMonth, runs, stillDue, streak, stripDays, tapValue, yearWeeks } from '../src/habits';
 import { DEFAULT_FOCUS, clockSecs, focusedMins, idleTimer, nextPhase, pause, start } from '../src/focus';
-import { byColumn, columnsOf, moveColumn } from '../src/kanban';
+import { byColumn, colOf, columnsOf, moveColumn } from '../src/kanban';
 import { mergeEntity } from '../src/sync/fields';
 import type { Habit, List, Task } from '../src/types';
 
@@ -276,6 +276,13 @@ describe('kanban columns', () => {
     const cols = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
     const g = byColumn(cols, [task('1'), task('2', 'b'), task('3', 'gone'), task('4', 'b', true)]);
     expect(g.map(x => x.tasks.map(t => t.id))).toEqual([['1', '3'], ['2']]);
+  });
+
+  it("finds a task's column, falling back to the first", () => {
+    const cols = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
+    expect(colOf(cols, task('1', 'b')).id).toBe('b');
+    expect(colOf(cols, task('2')).id).toBe('a');
+    expect(colOf(cols, task('3', 'gone')).id).toBe('a');
   });
 
   it('moves columns within bounds', () => {

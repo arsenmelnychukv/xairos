@@ -92,7 +92,7 @@ export function renderTasks() {
   const tasks = tasksFor(key), secs = sectionsFor(key, tasks);
   // Board or list is remembered per list (list view until switched).
   const board = prefs.boards?.[key] ?? false;
-  const setBoard = (on: boolean) => { prefs.boards = { ...(prefs.boards || {}), [key]: on }; savePrefs(); renderTasks(); };
+  const setBoard = (on: boolean) => { prefs.boards = { ...(prefs.boards || {}), [key]: on }; savePrefs(); render(); }; // render(), not renderTasks(): the detail pane's Column field depends on board mode
   const isListKey = !!S.lists[key] || key === inboxId();
   const canAdd = !['completed', 'trash'].includes(key) && (!isListKey || canWrite(key));
   const showList = !isListKey;

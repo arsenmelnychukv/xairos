@@ -9,7 +9,8 @@ import {
 } from '../store';
 import { I } from '../ui/icons';
 import { closePop, menu, popover, promptPop } from '../ui/popover';
-import { del, moveTo, toggleDone } from '../actions';
+import { columnMenu, del, hasColumn, moveTo, toggleDone } from '../actions';
+import { colOf, columnsOf } from '../kanban';
 import { askNotify } from './reminders';
 import { MAX_REMINDERS, remLabel } from '../reminders';
 import { focusedOn } from './focus';
@@ -52,6 +53,7 @@ export function renderDetail() {
         <button class="prop" id="d-date" ${ro ? 'disabled' : ''}>${I.cal}<span class="k">Due</span><span class="v ${t.due ? (dueCls(t) === 'late' ? 'late' : 'set') : 'none'}">${dueTxt}${t.repeat ? small(I.repeat) : ''}</span></button>
         <button class="prop" id="d-flag" ${ro ? 'disabled' : ''}><span class="flag ${p ? 'p' + p : ''}">${p ? I.flagf : I.flag}</span><span class="k">Priority</span><span class="v">${p ? `<span class="pm p${p}" aria-hidden="true"></span>` : ''}${PRIO[p || 0] || 'None'}</span></button>
         <button class="prop" id="d-list" ${ro ? 'disabled' : ''}>${I.tag}<span class="k">List</span><span class="v"><span class="dot" style="background:rgb(${listColor(t.listId)})"></span>${esc(listName(t.listId))}</span></button>
+        ${hasColumn(t) ? `<button class="prop" id="d-col">${I.board}<span class="k">Column</span><span class="v">${esc(colOf(columnsOf(S.lists[t.listId]), t).name)}</span></button>` : ''}
         ${remTxt ? `<button class="prop" id="d-rem" ${ro ? 'disabled' : ''}>${I.bell}<span class="k">Reminder</span><span class="v">${esc(remTxt)}</span></button>` : ''}
       </div>
       ${(t.items || []).length || !ro ? `<span class="lbl">Subtasks${(t.items || []).length ? ` <span class="mono">${doneN}/${t.items.length}</span>` : ''}</span>` : ''}
@@ -92,6 +94,7 @@ export function renderDetail() {
     ['Unassigned', () => { touch(Object.assign(t, { assignee: null })); render(); }, !t.assignee],
     ...people.map(u => [`${avatarHtml(userOf(u))}${esc(userName(u))}`, () => { touch(Object.assign(t, { assignee: u })); render(); }, t.assignee === u] as [string, () => void, boolean]),
   ], true);
+  const dc = $('#d-col'); if (dc) dc.onclick = e => columnMenu(e.currentTarget as Element, t);
   $('#d-list').onclick = e => menu(e.currentTarget as Element, [
     [`<span class="dot" style="background:rgb(${tc(COLORS[7]!)})"></span>Inbox`, () => moveTo(t, inboxId())],
     ...userLists().filter(x => canWrite(x.id)).map(x => [`<span class="dot" style="background:rgb(${tc(x.color)})"></span>${esc(x.name)}`, () => moveTo(t, x.id)] as [string, () => void]),
