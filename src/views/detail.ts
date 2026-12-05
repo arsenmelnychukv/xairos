@@ -2,14 +2,14 @@ import type { RepeatRule, Task } from '../types';
 import { $, esc, uid } from '../lib/util';
 import { DOW, MON, addDays, fmtDue, fmtTime, nextMonday, parseYmd, todayD, ymd } from '../lib/dates';
 import { allZones, deviceTz, tzCity, when } from '../lib/tz';
-import { firstOccurrence, repeatLabel } from '../recurrence';
+import { type MonthForm, asksScope, endsOf, savedRule, firstOccurrence, monthFormOf, monthForms, pickerRule, repeatLabel, upcoming } from '../recurrence';
 import { trashDaysLeft, trashedAt } from '../lib/trash';
 import {
   COLORS, S, avatarHtml, tc, canWrite, dueCls, dueText, inboxId, isShared, listColor, listName, peopleOf, touch, ui, userLists, userName, userOf,
 } from '../store';
 import { I } from '../ui/icons';
 import { closePop, menu, popover, promptPop } from '../ui/popover';
-import { columnMenu, del, hasColumn, moveTo, toggleDone } from '../actions';
+import { canSkip, columnMenu, del, hasColumn, moveTo, skipOccurrence, toggleDone } from '../actions';
 import { colOf, columnsOf } from '../kanban';
 import { askNotify } from './reminders';
 import { MAX_REMINDERS, remLabel } from '../reminders';
@@ -70,7 +70,7 @@ export function renderDetail() {
     </div>
     <div class="d-foot">
       <span class="mono d-created">created ${made.getDate()} ${MON[made.getMonth()]}</span>
-      ${ro ? '' : `<div style="display:flex;gap:2px"><button class="icon-btn" id="d-tag" aria-label="Tags">${I.tag}</button><button class="icon-btn" id="d-del" aria-label="Delete">${I.trash}</button></div>`}
+      ${ro ? '' : `<div style="display:flex;gap:2px">${canSkip(t) ? `<button class="icon-btn" id="d-skip" aria-label="Skip this occurrence" title="Skip this occurrence">${I.nextweek}</button>` : ''}<button class="icon-btn" id="d-tag" aria-label="Tags">${I.tag}</button><button class="icon-btn" id="d-del" aria-label="Delete">${I.trash}</button></div>`}
     </div>`;
   const title = $<HTMLTextAreaElement>('#d-title'), desc = $<HTMLTextAreaElement>('#d-desc');
   autosize(title); autosize(desc);
@@ -81,6 +81,7 @@ export function renderDetail() {
   desc.oninput = () => { t.desc = desc.value; autosize(desc); touch(t); };
   $('#d-cb').onclick = () => toggleDone(t.id);
   $('#d-del').onclick = () => del(t.id);
+  const sk = $('#d-skip'); if (sk) sk.onclick = () => skipOccurrence(t.id);
   const setP = (v: number) => { touch(Object.assign(t, { priority: v })); render(); };
   $('#d-flag').onclick = e => menu(e.currentTarget as Element, [
     [`<span class="flag p5">${I.flagf}</span>High`, () => setP(5)], [`<span class="flag p3">${I.flagf}</span>Medium`, () => setP(3)],
@@ -187,17 +188,72 @@ function datePicker(anchor: Element, t: Task) {
     <div class="fld" id="dp-custom"><span class="lab">Every</span><input type="number" min="1" max="365" id="dp-n" value="${r?.interval || 1}" style="max-width:70px"><select id="dp-u">${['daily', 'weekly', 'monthly', 'yearly'].map((f, i) => `<option value="${f}" ${r?.freq === f ? 'selected' : ''}>${['day(s)', 'week(s)', 'month(s)', 'year(s)'][i]}</option>`).join('')}</select></div>
     <div class="fld" id="dp-days"><span class="lab">On</span><div class="days">${DOW.map((d, i) => `<button type="button" data-wd="${i}" class="${byDay.has(i) ? 'on' : ''}">${d[0]}</button>`).join('')}</div></div>
     <div class="fld" id="dp-from"><span class="lab"></span><label class="opt"><input type="checkbox" id="dp-fc" ${r?.from === 'completion' ? 'checked' : ''}>Repeat from completion date</label></div>
-    <div class="fld" id="dp-end"><span class="lab">Ends</span><input type="date" id="dp-until" value="${r?.until || ''}"></div>
-    <div class="btns"><button class="btn sec" data-x>Cancel</button><button class="btn pri" data-ok>OK</button></div>`, 320);
+    <div class="fld" id="dp-on"><span class="lab">On</span><select id="dp-os" aria-label="Repeat on"></select></div>
+    <div class="fld" id="dp-end"><span class="lab">Ends</span><select id="dp-es" aria-label="Ends">
+      <option value="never">Never</option><option value="date" ${endsOf(r) === 'date' ? 'selected' : ''}>On date</option><option value="count" ${endsOf(r) === 'count' ? 'selected' : ''}>After a number of times</option>
+    </select></div>
+    <div class="fld" id="dp-endd"><span class="lab"></span><input type="date" id="dp-until" aria-label="End date" value="${r?.until || ''}"></div>
+    <div class="fld" id="dp-endn"><span class="lab"></span><input type="number" min="${(r?.done || 0) + 1}" max="999" step="1" id="dp-cnt" aria-label="Number of times" value="${r?.count || ''}" style="max-width:84px"><span>times</span></div>
+    <div class="fld" id="dp-rerr-row" hidden><span class="lab"></span><span class="err" id="dp-rerr" role="alert"></span></div>
+    <div class="fld" id="dp-prev" style="align-items:flex-start"><span class="lab">Next</span><span class="hint" id="dp-prev-t"></span></div>
+    <div class="btns" id="dp-btns"><button class="btn sec" data-x>Cancel</button><button class="btn pri" data-ok>OK</button></div>
+    <div id="dp-scope" hidden>
+      <p class="hint" id="dp-scope-q">This task repeats. Change only this date, or the series from here on?</p>
+      <div class="btns" role="group" aria-labelledby="dp-scope-q"><button class="btn sec" data-sc="back">Back</button><button class="btn sec" data-sc="this">Only this one</button><button class="btn pri" data-sc="all">This and future</button></div>
+    </div>`, 320);
   const sel = $<HTMLSelectElement>('#dp-r', p), unit = $<HTMLSelectElement>('#dp-u', p);
+  const os = $<HTMLSelectElement>('#dp-os', p), es = $<HTMLSelectElement>('#dp-es', p);
   const val = (id: string) => $<HTMLInputElement>(id, p).value;
+  const done = r?.done || 0;
+  // Monthly "On" choices come from the chosen date (today when none).
+  let form: MonthForm = monthFormOf(r);
+  const anchorDay = () => val('#dp-d') || ymd(todayD());
+  const fillOn = () => {
+    const forms = monthForms(anchorDay());
+    if (!forms.some(f => f[0] === form)) form = forms[0]![0];
+    os.innerHTML = forms.map(([v, lab]) => `<option value="${v}" ${v === form ? 'selected' : ''}>${esc(lab)}</option>`).join('');
+  };
+  os.onchange = () => { form = os.value as MonthForm; };
+  // An untouched rule keeps its anchor (day of month, weekdays, monthly form) when only the date moves.
+  let touched = false;
+  const touch_ = () => { touched = true; };
+  [sel, unit, os, es, $('#dp-n', p), $('#dp-fc', p), $('#dp-until', p), $('#dp-cnt', p)].forEach(el => { el.addEventListener('change', touch_); el.addEventListener('input', touch_); });
+  fillOn();
   const sync = () => {
     const v = sel.value;
     $('#dp-custom', p).hidden = v !== 'custom';
     $('#dp-days', p).hidden = !(v === 'weekly' || (v === 'custom' && unit.value === 'weekly'));
-    $('#dp-from', p).hidden = $('#dp-end', p).hidden = v === 'none';
+    $('#dp-on', p).hidden = !(v === 'monthly' || (v === 'custom' && unit.value === 'monthly'));
+    $('#dp-from', p).hidden = $('#dp-end', p).hidden = $('#dp-prev', p).hidden = v === 'none';
+    $('#dp-endd', p).hidden = v === 'none' || es.value !== 'date';
+    $('#dp-endn', p).hidden = v === 'none' || es.value !== 'count';
   };
-  sel.onchange = unit.onchange = sync; sync();
+  /** The rule the inputs describe, or null for Never. */
+  const buildRule = (anchor = anchorDay()) => pickerRule({
+    repeat: sel.value, unit: unit.value as RepeatRule['freq'], every: +val('#dp-n'), byDay: [...byDay],
+    fromCompletion: $<HTMLInputElement>('#dp-fc', p).checked, ends: es.value as 'never' | 'date' | 'count',
+    until: val('#dp-until'), count: +val('#dp-cnt'), form, anchor, done,
+  });
+  // A monthly form that misses the date moves the due forward to its first match.
+  const dueFor = (rule: RepeatRule, due: string | null) => !due ? firstOccurrence(rule) : rule.freq === 'monthly' ? firstOccurrence(rule, parseYmd(due)) : due;
+  const countOk = (rule: RepeatRule) => es.value !== 'count' || (!!rule.count && rule.count > done && rule.count <= 999);
+  const showErr = (msg: string) => {
+    $('#dp-rerr', p).textContent = msg; $('#dp-rerr-row', p).hidden = !msg;
+    $<HTMLInputElement>('#dp-cnt', p).setAttribute('aria-invalid', String(!!msg));
+  };
+  const short = (y: string) => { const d = parseYmd(y); return `${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };
+  const preview = () => {
+    const built = buildRule();
+    if (!built) return;
+    const { rule, kept } = savedRule(r, built, touched);
+    if (!countOk(rule)) { $('#dp-prev-t', p).textContent = `Enter a number of times from ${done + 1}.`; return; }
+    const d = val('#dp-d') || null;
+    const dates = upcoming(rule, kept && d ? d : dueFor(rule, d));
+    $('#dp-prev-t', p).textContent = dates.map(short).join(', ') + (rule.from === 'completion' ? '. Assumes each one is done on its date.' : '');
+  };
+  $('#dp-d', p).addEventListener('input', fillOn);
+  const refresh = () => { sync(); preview(); showErr(''); scopeBack(false); };
+  p.addEventListener('input', refresh); p.addEventListener('change', refresh); refresh();
   // Zone and length only mean something with a time; show the local time of a pinned one.
   const tzSel = $<HTMLSelectElement>('#dp-tz', p);
   const syncTime = () => {
@@ -213,6 +269,7 @@ function datePicker(anchor: Element, t: Task) {
     const d = +b.dataset.wd!;
     if (byDay.has(d)) { if (byDay.size > 1) byDay.delete(d); } else byDay.add(d);
     b.classList.toggle('on', byDay.has(d));
+    touched = true; preview();
   });
   // Custom reminder: stored as minutes like the presets. Over the cap, only adding is blocked.
   const remBox = $('#dp-rems', p), cn = $<HTMLInputElement>('#dp-cn', p), cadd = $<HTMLButtonElement>('#dp-cadd', p);
@@ -241,21 +298,36 @@ function datePicker(anchor: Element, t: Task) {
   cn.oninput = () => { $('#dp-cerr', p).textContent = ''; };
   cn.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } };
   syncRems();
-  // dueOverride: undefined = use the inputs, null = clear the date.
-  const apply = (dueOverride?: string | null) => {
+  // "Only this one / This and future" replaces the OK row until the user picks.
+  // A declaration, so refresh() above can call it before this line runs.
+  function scopeBack(focus = true) {
+    if ($('#dp-scope', p).hidden) return;
+    $('#dp-scope', p).hidden = true; $('#dp-btns', p).hidden = false;
+    if (focus) $<HTMLButtonElement>('[data-ok]', p).focus();
+  }
+  const askScope = () => { $('#dp-btns', p).hidden = true; $('#dp-scope', p).hidden = false; $<HTMLButtonElement>('[data-sc="this"]', p).focus(); };
+  $('#dp-scope', p).addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); scopeBack(); } });
+  p.querySelectorAll<HTMLElement>('[data-sc]').forEach(b => b.onclick = () => {
+    const sc = b.dataset.sc!;
+    if (sc === 'back') scopeBack(); else apply(undefined, sc as 'this' | 'all');
+  });
+  // dueOverride: undefined = use the inputs, null = clear the date. scope: the answer to askScope.
+  const apply = (dueOverride?: string | null, scope?: 'this' | 'all') => {
     let due = dueOverride !== undefined ? dueOverride : (val('#dp-d') || null);
     const time = due ? (val('#dp-t') || null) : null;
     const reminders = due ? [...p.querySelectorAll<HTMLInputElement>('[data-rem]:checked')].map(x => +x.value) : [];
-    let repeat: RepeatRule | null = null; const v = sel.value;
-    if (v !== 'none' && dueOverride !== null) {
-      const freq = (v === 'weekdays' ? 'weekly' : v === 'custom' ? unit.value : v) as RepeatRule['freq'];
-      repeat = {
-        freq, interval: v === 'custom' ? Math.max(1, +val('#dp-n') || 1) : 1,
-        byDay: v === 'weekdays' ? [1, 2, 3, 4, 5] : (freq === 'weekly' ? [...byDay].sort() : undefined),
-        from: $<HTMLInputElement>('#dp-fc', p).checked ? 'completion' : 'due', until: val('#dp-until') || null, done: r?.done || 0,
-      };
-      if (!due) due = firstOccurrence(repeat);
-      repeat.dom = parseYmd(due).getDate();
+    const built = dueOverride !== null ? buildRule(dueOverride ?? anchorDay()) : null;
+    let repeat: RepeatRule | null = null;
+    if (built) {
+      if (!countOk(built)) { showErr(`Enter a number of times from ${done + 1} to 999`); $<HTMLInputElement>('#dp-cnt', p).focus(); return; }
+      if (dueOverride === undefined && !scope && asksScope(r, touched, t.due, due)) { askScope(); return; }
+      const { rule, kept } = savedRule(r, built, touched, scope);
+      repeat = rule;
+      if (!kept) {
+        due = dueFor(rule, due);
+        if (rule.freq !== 'monthly') rule.dom = parseYmd(due).getDate(); // monthly forms set their own
+      }
+      if (!due) due = firstOccurrence(rule);
     }
     const tz = time ? tzSel.value || null : null, dur = time ? +$<HTMLSelectElement>('#dp-len', p).value : t.dur ?? null;
     touch(Object.assign(t, { due, time, tz, dur, reminders, repeat, snooze: null }));

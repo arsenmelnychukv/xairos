@@ -2,7 +2,7 @@
 import type { Task } from './types';
 import { $, clone, uid } from './lib/util';
 import { TODAY, fmtDue, nextMonday, tomorrow } from './lib/dates';
-import { advanceRepeat } from './recurrence';
+import { repeatStep } from './recurrence';
 import { shiftStart } from './timeline';
 import { S, canWrite, dueText, hasList, listName, ord, peopleOf, prefs, touch, ui } from './store';
 import { colOf, columnsOf } from './kanban';
@@ -33,21 +33,42 @@ export function toggleDone(id: string, rowEl?: Element | null) {
   } else render();
 }
 
+/** Move a repeating task to its next date, or end the series. Completing and skipping both use it. Returns the next date, or null when the series ended. */
+function moveOn(t: Task): string | null {
+  const due = t.due!, { next, patch } = repeatStep(t, TODAY());
+  if (next && t.start) t.start = shiftStart(t.start, due, next);
+  touch(Object.assign(t, patch));
+  if (next) dismissReminder(t.id);
+  return next;
+}
+
 /** Log a completed copy and move the task to its next date. */
 function completeRepeating(t: Task, rowEl?: Element | null) {
-  const r = t.repeat!, before = clone(t);
-  const { next, finished } = advanceRepeat(r, t.due!, TODAY());
-  playSound('taskDone', prefs.sounds);
-  if (finished) { Object.assign(t, { done: true, doneAt: Date.now(), snooze: null }); touch(t); animateOut(rowEl); toast('Completed — last occurrence'); return; }
+  const before = clone(t);
   const copy: Task = { ...clone(t), id: uid(), done: true, doneAt: Date.now(), repeat: null, reminders: [], snooze: null, repeatOf: t.id, created: Date.now(), order: Date.now() };
+  playSound('taskDone', prefs.sounds);
+  if (!moveOn(t)) { animateOut(rowEl); toast('Completed — last occurrence'); return; }
   touch(copy);
-  if (t.start) t.start = shiftStart(t.start, t.due!, next);
-  Object.assign(t, { due: next, snooze: null, items: (t.items || []).map(i => ({ ...i, done: false })), repeat: { ...r, done: (r.done || 0) + 1 } });
-  touch(t); dismissReminder(t.id);
   animateOut(rowEl);
   toast(`Next: ${dueText(t)}`, () => {
     touch({ ...S.tasks[copy.id]!, removed: true });
     touch(Object.assign(S.tasks[t.id]!, { ...before, mtime: S.tasks[t.id]!.mtime }));
+    render();
+  });
+}
+
+export const canSkip = (t: Task) => !!t.repeat && !!t.due && !t.done && !t.deleted;
+
+/** Skip the current occurrence: move on like completing, with no done copy. */
+export function skipOccurrence(id: string) {
+  const t = S.tasks[id]; if (!t || !canSkip(t) || !guard(t)) return;
+  const { due, start, items, repeat, done, doneAt, snooze } = clone(t);
+  const next = moveOn(t);
+  dismissReminder(t.id);
+  render();
+  // Undo puts back only what the skip changed, so edits made meanwhile survive.
+  toast(next ? `Skipped. Next: ${dueText(t)}` : 'Skipped. That was the last occurrence', () => {
+    touch(Object.assign(S.tasks[t.id]!, { due, start, items, repeat, done, doneAt, snooze }));
     render();
   });
 }
@@ -74,6 +95,7 @@ export function taskMenu(anchor: Element, id: string) {
   const set = (o: Partial<Task>) => { touch(Object.assign(t, o)); render(); };
   menu(anchor, [
     ['Today', () => set({ due: TODAY() })], ['Tomorrow', () => set({ due: tomorrow() })], ['Next week', () => set({ due: nextMonday() })],
+    ...(canSkip(t) ? [['Skip this occurrence', () => skipOccurrence(id)] as [string, () => void]] : []),
     ['Priority: High', () => set({ priority: 5 })], ['Priority: Medium', () => set({ priority: 3 })], ['Priority: Low', () => set({ priority: 1 })], ['Priority: None', () => set({ priority: 0 })],
     ...(hasColumn(t) ? [['Move to column…', () => columnMenu(anchor, t)] as [string, () => void]] : []),
     ['Start focus', () => focusOn(id)],

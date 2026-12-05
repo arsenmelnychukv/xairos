@@ -96,4 +96,24 @@ describe('"on" before a date', () => {
     expect(parseQuick('Trip on dec 3')).toMatchObject({ title: 'Trip', due: '2026-12-03' });
     expect(parseQuick('Turn on lights').title).toBe('Turn on lights');
   });
+
+  it('monthly forms: nth and last weekday, last day, last working day', () => {
+    expect(parseQuick('Club every 2nd tue')).toMatchObject({ title: 'Club', due: '2026-11-10', repeat: { freq: 'monthly', nth: 2, byDay: [2], dom: 10, from: 'due' } });
+    expect(parseQuick('Club every first monday')).toMatchObject({ due: '2026-12-07', repeat: { nth: 1, byDay: [1] } });
+    expect(parseQuick('Payday every last friday of the month')).toMatchObject({ title: 'Payday', due: '2026-11-27', repeat: { freq: 'monthly', nth: -1, byDay: [5] } });
+    expect(parseQuick('Rent every last day')).toMatchObject({ title: 'Rent', due: '2026-11-30', repeat: { freq: 'monthly', dom: 31 } });
+    expect(parseQuick('Rent every last day of month').repeat).toMatchObject({ dom: 31 });
+    expect(parseQuick('Invoice every last working day')).toMatchObject({ title: 'Invoice', due: '2026-11-30', repeat: { freq: 'monthly', lastWorkday: true } });
+    expect(parseQuick('Invoice every last weekday').repeat).toMatchObject({ lastWorkday: true });
+  });
+
+  it('a given date snaps forward to the monthly form', () => {
+    expect(parseQuick('Payday every last friday dec 1').due).toBe('2026-12-25');
+  });
+
+  it('existing weekly phrases keep their meaning', () => {
+    expect(parseQuick('Gym every monday').repeat).toMatchObject({ freq: 'weekly', byDay: [1] });
+    expect(parseQuick('Gym every monday').repeat!.nth).toBeUndefined();
+  });
 });
+

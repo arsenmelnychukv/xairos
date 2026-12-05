@@ -38,6 +38,13 @@ export function parseQuick(raw: string, today: Date = todayD()): QuickParse {
 
   // Repeat, before dates, so "every monday" is not read as a date.
   take(/\severy\s+weekdays?(?=\s)/i, () => { out.repeat = { freq: 'weekly', interval: 1, byDay: [1, 2, 3, 4, 5] }; });
+  const ofMonth = '(?:\\s+of\\s+(?:the\\s+)?month)?(?=\\s)';
+  if (!out.repeat) take(new RegExp('\\severy\\s+last\\s+(?:working\\s+day|weekday|business\\s+day)' + ofMonth, 'i'), () => { out.repeat = { freq: 'monthly', interval: 1, lastWorkday: true }; });
+  if (!out.repeat) take(new RegExp('\\severy\\s+last\\s+day' + ofMonth, 'i'), () => { out.repeat = { freq: 'monthly', interval: 1, dom: 31 }; });
+  if (!out.repeat) take(new RegExp('\\severy\\s+(1st|2nd|3rd|4th|first|second|third|fourth|last)\\s+(' + WDRE + ')' + ofMonth, 'i'), (_, n, w) => {
+    const nth = ({ '1st': 1, first: 1, '2nd': 2, second: 2, '3rd': 3, third: 3, '4th': 4, fourth: 4, last: -1 } as Record<string, 1 | 2 | 3 | 4 | -1>)[n!.toLowerCase()]!;
+    out.repeat = { freq: 'monthly', interval: 1, nth, byDay: [wdOf(w!)] };
+  });
   if (!out.repeat) take(/\s(?:every\s+day|daily)(?=\s)/i, () => { out.repeat = { freq: 'daily', interval: 1 }; });
   if (!out.repeat) take(/\severy\s+(\d{1,3})\s+(day|days|week|weeks|month|months|year|years)(?=\s)/i, (_, n, u) => {
     const f = u!.startsWith('day') ? 'daily' : u!.startsWith('week') ? 'weekly' : u!.startsWith('month') ? 'monthly' : 'yearly';
@@ -88,8 +95,9 @@ export function parseQuick(raw: string, today: Date = todayD()): QuickParse {
   const rep = out.repeat as RepeatRule | null;
   if (rep) {
     if (!out.due) out.due = firstOccurrence(rep, t0);
+    else if (rep.freq === 'monthly') out.due = firstOccurrence(rep, parseYmd(out.due)); // "every last fri from dec 1" lands on a last Friday
     if (rep.freq === 'weekly' && !rep.byDay) rep.byDay = [parseYmd(out.due).getDay()];
-    rep.dom = parseYmd(out.due).getDate();
+    rep.dom ??= parseYmd(out.due).getDate(); // "every last day" keeps 31
     rep.from = 'due';
   }
   if (out.time && !out.due) out.due = ymd(t0);

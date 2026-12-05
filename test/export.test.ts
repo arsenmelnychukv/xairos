@@ -38,6 +38,11 @@ describe('ICS export', () => {
     expect(rrule({ freq: 'weekly', interval: 2, byDay: [1, 3] })).toBe('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE');
     expect(rrule({ freq: 'monthly', count: 5, done: 2 })).toBe('FREQ=MONTHLY;COUNT=3');
     expect(rrule({ freq: 'daily', until: '2026-12-31' })).toBe('FREQ=DAILY;UNTIL=20261231');
+    expect(rrule({ freq: 'monthly', nth: 2, byDay: [2], dom: 10 })).toBe('FREQ=MONTHLY;BYDAY=2TU');
+    expect(rrule({ freq: 'monthly', nth: -1, byDay: [5] })).toBe('FREQ=MONTHLY;BYDAY=-1FR');
+    expect(rrule({ freq: 'monthly', dom: 31 })).toBe('FREQ=MONTHLY;BYMONTHDAY=-1');
+    expect(rrule({ freq: 'monthly', dom: 15 })).toBe('FREQ=MONTHLY');
+    expect(rrule({ freq: 'monthly', lastWorkday: true, dom: 30 })).toBe('FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1');
   });
   it('writes VTODOs with due dates in each form', () => {
     const ics = tasksIcs([

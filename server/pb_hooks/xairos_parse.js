@@ -65,6 +65,31 @@ function addMonthsClamp(d, n, dom) {
 	const last = new Date(y, m + 1, 0).getDate();
 	return new Date(y, m, Math.min(dom || d.getDate(), last));
 }
+/**
+* Monthly forms beyond a day of month: nth or last weekday, last working day. "Last day" is plain `dom: 31`,
+* which clamps to the month end, so older app and server builds read every stored rule safely.
+*/
+var isMonthForm = (r) => {
+	var _r$byDay;
+	return r.freq === "monthly" && (!!r.lastWorkday || !!r.nth && !!((_r$byDay = r.byDay) === null || _r$byDay === void 0 ? void 0 : _r$byDay.length));
+};
+/** The day a monthly rule lands on in month `m` of year `y` (`m` may overflow, as in `Date`). */
+function inMonth(r, y, m) {
+	const last = new Date(y, m + 1, 0);
+	if (r.lastWorkday) return addDays(last, -(last.getDay() === 0 ? 2 : last.getDay() === 6 ? 1 : 0));
+	if (!isMonthForm(r)) return new Date(y, m, Math.min(r.dom || 1, last.getDate()));
+	const wd = r.byDay[0];
+	if (r.nth === -1) return addDays(last, -((last.getDay() - wd + 7) % 7));
+	const first = new Date(y, m, 1);
+	return addDays(first, (wd - first.getDay() + 7) % 7 + 7 * (r.nth - 1));
+}
+var ORD = {
+	1: "1st",
+	2: "2nd",
+	3: "3rd",
+	4: "4th",
+	[-1]: "last"
+};
 /** The occurrence after `fromYmd` for this rule. */
 function nextDue(rule, fromYmd) {
 	const d = parseYmd(fromYmd), iv = Math.max(1, rule.interval || 1);
@@ -80,7 +105,7 @@ function nextDue(rule, fromYmd) {
 			}
 			return ymd(addDays(d, 7 * iv));
 		}
-		case "monthly": return ymd(addMonthsClamp(d, iv, rule.dom));
+		case "monthly": return ymd(isMonthForm(rule) ? inMonth(rule, d.getFullYear(), d.getMonth() + iv) : addMonthsClamp(d, iv, rule.dom));
 		case "yearly": return ymd(addMonthsClamp(d, 12 * iv, rule.dom));
 	}
 	return ymd(addDays(d, 1));
@@ -93,10 +118,13 @@ function repeatLabel(r) {
 	else if (r.freq === "weekly") {
 		if (iv === 1 && days.join() === "1,2,3,4,5") s = "Weekdays";
 		else s = (iv === 1 ? "Weekly" : `Every ${iv} weeks`) + (days.length ? " on " + days.map((x) => DOW[x]).join(", ") : "");
-	} else if (r.freq === "monthly") s = (iv === 1 ? "Monthly" : `Every ${iv} months`) + (r.dom ? ` on day ${r.dom}` : "");
-	else s = iv === 1 ? "Yearly" : `Every ${iv} years`;
+	} else if (r.freq === "monthly") {
+		const on = r.lastWorkday ? " on the last working day" : isMonthForm(r) ? ` on the ${ORD[r.nth]} ${DOW[r.byDay[0]]}` : r.dom === 31 ? " on the last day" : r.dom ? ` on day ${r.dom}` : "";
+		s = (iv === 1 ? "Monthly" : `Every ${iv} months`) + on;
+	} else s = iv === 1 ? "Yearly" : `Every ${iv} years`;
 	if (r.from === "completion") s += " (after completion)";
 	if (r.until) s += `, until ${fmtDue(r.until)}`;
+	else if (r.count) s += `, ${r.count} times`;
 	return s;
 }
 /** First date (today or later) the rule lands on. */
@@ -106,6 +134,10 @@ function firstOccurrence(rule, today = todayD()) {
 	if (rule.freq === "weekly" && ((_rule$byDay2 = rule.byDay) === null || _rule$byDay2 === void 0 ? void 0 : _rule$byDay2.length)) for (let i = 0; i < 7; i++) {
 		const c = addDays(t0, i);
 		if (rule.byDay.includes(c.getDay())) return ymd(c);
+	}
+	if (rule.freq === "monthly" && (isMonthForm(rule) || rule.dom)) {
+		const c = inMonth(rule, t0.getFullYear(), t0.getMonth());
+		return ymd(c < t0 ? inMonth(rule, t0.getFullYear(), t0.getMonth() + 1) : c);
 	}
 	return ymd(t0);
 }
@@ -182,6 +214,40 @@ function parseQuick(raw, today = todayD()) {
 				4,
 				5
 			]
+		};
+	});
+	const ofMonth = "(?:\\s+of\\s+(?:the\\s+)?month)?(?=\\s)";
+	if (!out.repeat) take(new RegExp("\\severy\\s+last\\s+(?:working\\s+day|weekday|business\\s+day)" + ofMonth, "i"), () => {
+		out.repeat = {
+			freq: "monthly",
+			interval: 1,
+			lastWorkday: true
+		};
+	});
+	if (!out.repeat) take(new RegExp("\\severy\\s+last\\s+day" + ofMonth, "i"), () => {
+		out.repeat = {
+			freq: "monthly",
+			interval: 1,
+			dom: 31
+		};
+	});
+	if (!out.repeat) take(new RegExp("\\severy\\s+(1st|2nd|3rd|4th|first|second|third|fourth|last)\\s+(" + WDRE + ")(?:\\s+of\\s+(?:the\\s+)?month)?(?=\\s)", "i"), (_, n, w) => {
+		const nth = {
+			"1st": 1,
+			first: 1,
+			"2nd": 2,
+			second: 2,
+			"3rd": 3,
+			third: 3,
+			"4th": 4,
+			fourth: 4,
+			last: -1
+		}[n.toLowerCase()];
+		out.repeat = {
+			freq: "monthly",
+			interval: 1,
+			nth,
+			byDay: [wdOf(w)]
 		};
 	});
 	if (!out.repeat) take(/\s(?:every\s+day|daily)(?=\s)/i, () => {
@@ -267,9 +333,11 @@ function parseQuick(raw, today = todayD()) {
 	});
 	const rep = out.repeat;
 	if (rep) {
+		var _rep$dom;
 		if (!out.due) out.due = firstOccurrence(rep, t0);
+		else if (rep.freq === "monthly") out.due = firstOccurrence(rep, parseYmd(out.due));
 		if (rep.freq === "weekly" && !rep.byDay) rep.byDay = [parseYmd(out.due).getDay()];
-		rep.dom = parseYmd(out.due).getDate();
+		(_rep$dom = rep.dom) !== null && _rep$dom !== void 0 || (rep.dom = parseYmd(out.due).getDate());
 		rep.from = "due";
 	}
 	if (out.time && !out.due) out.due = ymd(t0);

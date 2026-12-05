@@ -67,6 +67,11 @@ export function rrule(r: RepeatRule, until: (day: string) => string = ymdCompact
   const p = ['FREQ=' + r.freq.toUpperCase()];
   if ((r.interval || 1) > 1) p.push('INTERVAL=' + r.interval);
   if (r.freq === 'weekly' && r.byDay?.length) p.push('BYDAY=' + r.byDay.map(d => DAYS[d]).join(','));
+  if (r.freq === 'monthly') {
+    if (r.lastWorkday) p.push('BYDAY=MO,TU,WE,TH,FR', 'BYSETPOS=-1');
+    else if (r.nth && r.byDay?.length) p.push('BYDAY=' + r.nth + DAYS[r.byDay[0]!]);
+    else if (r.dom === 31) p.push('BYMONTHDAY=-1'); // the app clamps day 31 to the month end; RFC 5545 would skip short months
+  }
   if (r.until) p.push('UNTIL=' + until(r.until));
   else if (r.count) p.push('COUNT=' + Math.max(1, r.count - (r.done || 0)));
   return p.join(';');

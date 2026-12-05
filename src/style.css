@@ -252,6 +252,7 @@ select:focus-visible,.pop .dlg-input:focus-visible,.invite input:focus-visible,.
 .pop .days button{width:26px;height:26px;border-radius:var(--radius-sm);font-size:12px;background:var(--ground);color:var(--text-2)}
 .pop .days button.on{background:var(--accent);color:var(--on-accent)}
 .pop .btns{display:flex;gap:8px;padding:8px 6px 4px}
+#dp-scope .btns{flex-wrap:wrap}
 .btn{height:32px;padding:0 14px;border-radius:var(--radius-sm);font-size:13px;flex:1;white-space:nowrap}
 .btn.pri{background:var(--accent);color:var(--on-accent);font-weight:500;transition:background var(--dur-1) var(--ease-out)}
 .btn.pri:hover{background:color-mix(in oklab,var(--accent) 88%,var(--text))}

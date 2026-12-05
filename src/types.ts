@@ -10,8 +10,12 @@ export interface RepeatRule {
   interval?: number;
   /** Weekdays 0 (Sun) to 6 (Sat), for weekly rules. */
   byDay?: number[];
-  /** Day of month to keep when months are shorter. */
+  /** Day of month to keep when months are shorter, so 31 is the last day. */
   dom?: number;
+  /** Monthly: the 1st to 4th, or last (-1), of the weekday in `byDay[0]` ("2nd Tue"). */
+  nth?: 1 | 2 | 3 | 4 | -1;
+  /** Monthly: the last Mon–Fri of the month. */
+  lastWorkday?: boolean;
   from?: 'due' | 'completion';
   until?: Ymd | null;
   count?: number | null;
