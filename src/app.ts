@@ -1,6 +1,6 @@
 /** Render root, routing and global keyboard handling. */
 import { $, isTyping } from './lib/util';
-import { S, hasDb, inboxId, prefs, session, ui, type Route } from './store';
+import { S, hasDb, hasList, inboxId, prefs, session, ui, type Route } from './store';
 import { closePop, isPopOpen } from './ui/popover';
 import { IS_MAC, NAV, NEW_TASK_KEY, renderRail } from './views/rail';
 import { openPalette } from './views/palette';
@@ -10,11 +10,12 @@ import { renderDetail } from './views/detail';
 import { renderCalendar, setView } from './views/calendar';
 import { renderTimeline } from './views/timeline';
 import { applyTheme } from './ui/theme';
-import { renderMatrix } from './views/matrix';
+import { goMatrix, renderMatrix } from './views/matrix';
 import { renderFocus } from './views/focus';
 import { askYesterday, renderHabits } from './views/habits';
 import { renderHabitDetail } from './views/habit-detail';
 import { renderSearch } from './views/search';
+import { parseMatrix } from './lib/matrixhash';
 
 const VIEWS: Record<Route, () => void> = {
   tasks: renderTasks, calendar: renderCalendar, timeline: renderTimeline, matrix: renderMatrix, focus: renderFocus, habits: () => (ui.habit ? renderHabitDetail(ui.habit) : renderHabits()), search: renderSearch,
@@ -25,6 +26,8 @@ export function render() {
   if (ui.sel && !S.tasks[ui.sel]) ui.sel = null;
   // Unknown list: fall back to Today, but not before the first pull has filled the db.
   if (ui.route === 'tasks' && S.checkpoint > 0 && !SMART_KEYS.includes(ui.listKey) && !ui.listKey.startsWith('tag:') && !S.lists[ui.listKey] && ui.listKey !== inboxId()) ui.listKey = 'today';
+  // Unknown list in the matrix hash: all lists, again not before the first pull.
+  if (ui.route === 'matrix' && S.checkpoint > 0 && ui.matrixList && !hasList(ui.matrixList)) ui.matrixList = null;
   renderRail(); renderSide(); VIEWS[ui.route](); renderDetail();
   askYesterday();
 }
@@ -45,6 +48,7 @@ export function readHash() {
   ui.route = (p[0]! in VIEWS ? p[0] : 'tasks') as Route;
   if (ui.route === 'tasks') ui.listKey = decodeURIComponent(p[1] || 'today');
   if (ui.listKey === 'inbox') ui.listKey = inboxId();
+  if (ui.route === 'matrix') ({ list: ui.matrixList, quad: ui.matrixQuad } = parseMatrix(p[1], p[2], inboxId()));
   const hab = ui.route === 'habits' && p[1] ? decodeURIComponent(p[1]) : null;
   if (hab !== ui.habit) ui.habitYear = null;
   ui.habit = hab;
@@ -72,8 +76,10 @@ export function initApp() {
     const typing = isTyping();
     if (e.key === 'Escape') {
       if (isPopOpen()) return closePop();
-      if (ui.sel && !typing) { ui.sel = null; render(); }
-      if (typing) (document.activeElement as HTMLElement).blur();
+      if (ui.sel && !typing) { ui.sel = null; render(); return; }
+      if (typing) { (document.activeElement as HTMLElement).blur(); return; }
+      // A field that blurred itself on this same Escape does not also collapse the quadrant.
+      if (ui.route === 'matrix' && ui.matrixQuad && !isTyping(e.target as Element)) goMatrix(ui.matrixList, null, '#mx-x' + (ui.matrixQuad - 1));
       return;
     }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;

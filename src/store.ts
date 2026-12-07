@@ -86,6 +86,8 @@ export const ui = {
   tlDate: null as Date | null,
   /** The habit whose detail page is open (#/habits/<id>), and the year its heatmap shows (null = this year). */
   habit: null as string | null, habitYear: null as number | null,
+  /** The matrix's list (null = all) and expanded quadrant (1 to 4, null = none); both come from the hash (#/matrix/<list>/<quadrant>). */
+  matrixList: null as string | null, matrixQuad: null as number | null,
 };
 
 let local: LocalStore | null = null;

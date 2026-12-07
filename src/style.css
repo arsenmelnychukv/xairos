@@ -500,6 +500,11 @@ body.tl-dragging{cursor:grabbing}
 .quad h3 .num{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;background:var(--qc);color:var(--on-hue);font-size:12px;font-weight:600;flex:none}
 .quad h3 .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quad h3 .cnt{flex:none;font-size:calc(var(--text-size) * var(--mono-scale));font-weight:400;color:var(--text-3)}
+.matrix.one{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.mx-pick{flex:none;display:inline-flex;flex-wrap:nowrap;height:30px;gap:4px;align-items:center;max-width:46%}
+.mx-pick svg{flex:none}
+.mx-pick .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quad h3 .xb{margin:-4px -2px -4px 0}
 .quad .list{flex:1;overflow:auto;display:grid;gap:6px;align-content:start}
 .quad .qe{color:var(--text-3);font-size:13px;padding:8px 10px}
 .quad .qa{height:34px;margin:6px 0 0;background:var(--raised)}
@@ -714,6 +719,8 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
   /* Grid tracks default to min-content, so a nowrap title stretched rows and quads past .content; minmax(0,1fr) keeps them inside it. */
   .matrix{grid-template-columns:minmax(0,1fr);grid-template-rows:none;height:auto}
   .quad{min-height:200px}
+  .mx-pick,.quad h3 .xb{width:auto;min-width:44px;height:44px}
+  .quad h3 .xb{width:44px;margin:-8px -6px -8px 0}
   .quad .list,.rows{grid-template-columns:minmax(0,1fr)}
   /* Phone tap targets: 44px (decision 3). */
   .side .nav-item,.qa,.quad .qa,.search-box,.pop .mi{height:44px}
