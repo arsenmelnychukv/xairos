@@ -58,3 +58,32 @@ export function pickFocus(again: boolean, key: string | null, found: boolean, li
   if (key) return found ? 'back' : 'box';
   return liveOutside ? 'stay' : 'box';
 }
+
+/** Every container a view scrolls: the page, a matrix quadrant, a board, the habit heatmap, the focus side, the side panel, the detail body. */
+const SCROLLERS = '.content, .kanban, .quad .list, .hm-scroll, .focus-r, .side-scroll, .d-body';
+
+type Scroller = Pick<HTMLElement, 'className' | 'scrollTop' | 'scrollLeft' | 'getAttribute' | 'setAttribute'> & { closest(sel: string): Pick<Element, 'getAttribute'> | null };
+
+/** Scrollers under `root`, keyed by class and quadrant, with a counter so two of one kind keep their order. */
+function scrollers(root: { querySelectorAll(sel: string): Iterable<Scroller> }): [string, Scroller][] {
+  const seen = new Map<string, number>();
+  return [...root.querySelectorAll(SCROLLERS)].map(el => {
+    const k = el.className + '|' + (el.closest('[data-pri]')?.getAttribute('data-pri') ?? ''), n = seen.get(k) ?? 0;
+    seen.set(k, n + 1);
+    return [k + '#' + n, el];
+  });
+}
+
+/**
+ * Run `draw`, which rebuilds `root`, and keep the scroll of its containers when `view` is the one drawn
+ * last time (same list, same task). A new view starts at the top. The marker sits on the first
+ * container, so a different view that replaced the markup in between does not count as the same.
+ */
+export function keepScroll(root: { querySelectorAll(sel: string): Iterable<Scroller> }, view: string, draw: () => void): void {
+  const before = scrollers(root);
+  const saved = before[0]?.[1].getAttribute('data-sv') === view ? new Map(before.map(([k, el]) => [k, [el.scrollLeft, el.scrollTop] as const])) : null;
+  draw();
+  const after = scrollers(root);
+  for (const [k, el] of after) { const s = saved?.get(k); if (s) { el.scrollLeft = s[0]; el.scrollTop = s[1]; } }
+  after[0]?.[1].setAttribute('data-sv', view);
+}

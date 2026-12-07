@@ -2,7 +2,7 @@ import type { KanbanColumn, List, Task, Ymd } from '../types';
 import { byColumn, columnsOf, moveColumn } from '../kanban';
 import { closePop, menu, promptPop } from '../ui/popover';
 import { toast } from '../ui/toast';
-import { $, esc, uid } from '../lib/util';
+import { $, esc, keepScroll, uid } from '../lib/util';
 import { navIndex } from '../lib/listnav';
 import { DOW, MON, TODAY, addDays, fmtDue, parseYmd, todayD, ymd } from '../lib/dates';
 import { pinnedTz } from '../lib/tz';
@@ -134,7 +134,10 @@ export function bindRows(root: ParentNode, draggable = true) {
   }
 }
 
-export function renderTasks() {
+/** A re-render of the same list in the same mode keeps its scroll; another list starts at the top. */
+export function renderTasks() { keepScroll($('#main'), `tasks:${ui.listKey}:${prefs.boards?.[ui.listKey] ? 'b' : 'l'}`, drawTasks); }
+
+function drawTasks() {
   const key = ui.listKey, main = $('#main');
   const tasks = tasksFor(key), secs = sectionsFor(key, tasks);
   // Board or list is remembered per list (list view until switched).

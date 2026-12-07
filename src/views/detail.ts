@@ -1,5 +1,5 @@
 import type { RepeatRule, Task } from '../types';
-import { $, esc, uid } from '../lib/util';
+import { $, esc, keepScroll, uid } from '../lib/util';
 import { DOW, MON, addDays, fmtDue, fmtTime, nextMonday, parseYmd, todayD, ymd } from '../lib/dates';
 import { allZones, deviceTz, tzCity, when } from '../lib/tz';
 import { type MonthForm, asksScope, endsOf, savedRule, firstOccurrence, monthFormOf, monthForms, pickerRule, repeatLabel, upcoming } from '../recurrence';
@@ -23,7 +23,10 @@ const autosize = (el: HTMLElement) => { el.style.height = 'auto'; el.style.heigh
 export const REM_OPTS: [number, string][] = [[0, 'On time'], [5, '5 minutes early'], [30, '30 minutes early'], [60, '1 hour early'], [1440, '1 day early']];
 const small = (svg: string) => svg.replace('<svg', '<svg style="width:14px;height:14px"');
 
-export function renderDetail() {
+/** A re-render of the same task keeps the pane's scroll; another task starts at the top. */
+export function renderDetail() { keepScroll($('#detail'), 'task:' + ui.sel, drawDetail); }
+
+function drawDetail() {
   const pane = $('#detail');
   const t = ui.sel ? S.tasks[ui.sel] : undefined;
   const showPane = ['tasks', 'calendar', 'timeline', 'matrix', 'search'].includes(ui.route);

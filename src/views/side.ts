@@ -1,5 +1,5 @@
 import type { List, SavedSearch, Task } from '../types';
-import { $, esc, uid } from '../lib/util';
+import { $, esc, keepScroll, uid } from '../lib/util';
 import { TODAY, addDays, todayD, ymd } from '../lib/dates';
 import {
   COLORS, S, allTags, tc, dueOf, allTasks, inboxId, isOwner, isShared, listById, listName, live, me, prefs, saveLocal, savePrefs,
@@ -38,7 +38,9 @@ export function keyTitle(key: string): string {
   return smart[key] || (key.startsWith('tag:') ? '#' + key.slice(4) : listName(key));
 }
 
-export function renderSide() {
+export function renderSide() { keepScroll($('#side'), 'side', drawSide); }
+
+function drawSide() {
   const side = $('#side');
   // Search shows the panel too, so saved searches can be opened and highlighted there.
   if (ui.route !== 'tasks' && ui.route !== 'search') { side.style.display = 'none'; return; }

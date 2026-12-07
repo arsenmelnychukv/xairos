@@ -1,6 +1,6 @@
 /** Habits: daily goals ("8 glasses"), "N times a week", streaks and a reminder. */
 import type { Habit } from '../types';
-import { $, esc, h, lsGet, lsSet, uid } from '../lib/util';
+import { $, esc, h, keepScroll, lsGet, lsSet, uid } from '../lib/util';
 import { DOW, TODAY, addDays, fmtTime, parseYmd, ymd } from '../lib/dates';
 import { checkValue, countOn, doneInWeek, doneOn, goalOf, metWeekFill, missedYesterday, perWeekOf, streak, stripDays, tapValue } from '../habits';
 import { COLORS, S, prefs, session, tc, upd } from '../store';
@@ -85,7 +85,9 @@ function dayBtn(hb: Habit, k: string) {
   return `<div class="wd ${k === TODAY() ? 'today' : ''}">${DOW[d.getDay()]![0]}<button class="${done ? 'on' : n ? 'part' : fill ? 'fill' : ''}"${ring} data-h="${hb.id}" data-d="${k}" ${future ? 'disabled' : ''} aria-label="${k}: ${n} of ${g}${fill ? ', week goal met' : ''}">${done ? (n > g ? n : I.check) : n ? n : ''}</button></div>`;
 }
 
-export function renderHabits() {
+export function renderHabits() { keepScroll($('#main'), 'habits', drawHabits); }
+
+function drawHabits() {
   const main = $('#main');
   const habits = live();
   main.innerHTML = `

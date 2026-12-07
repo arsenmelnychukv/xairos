@@ -4,7 +4,7 @@
  * account, so a reload or a closed tab does not lose it.
  */
 import type { FocusRecord } from '../types';
-import { $, esc, lsGet, lsSet, uid } from '../lib/util';
+import { $, esc, keepScroll, lsGet, lsSet, uid } from '../lib/util';
 import { TODAY, fmtDue, pad, ymd } from '../lib/dates';
 import {
   DEFAULT_FOCUS, type FocusSettings, type Timer, clockSecs, fmtMins, focusedMins, idleTimer, nextPhase, pause, phaseSecs, running, shouldChime, start,
@@ -53,7 +53,9 @@ export function startFocus() {
   go('#/focus');
 }
 
-export function renderFocus() {
+export function renderFocus() { keepScroll($('#main'), 'focus', drawFocus); }
+
+function drawFocus() {
   const main = $('#main');
   const t = timer(), s = settings();
   const recs = Object.values(S.focus).filter(f => !f.removed).sort((a, b) => a.start - b.start);

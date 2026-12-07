@@ -1,4 +1,4 @@
-import { $, controlKey, esc, pickFocus } from '../lib/util';
+import { $, controlKey, esc, keepScroll, pickFocus } from '../lib/util';
 import { fmtDue } from '../lib/dates';
 import { DUE_PRESETS, isEmptyFilter, mergeFilter, takeTokens, type DoneState, type DuePreset, type Filter } from '../lib/filter';
 import { S, allTags, inboxId, listName, searchHits, sortTasks, ui, userLists } from '../store';
@@ -34,7 +34,9 @@ function chipText(k: Field, f: Filter): string | null {
   }
 }
 
-export function renderSearch() {
+export function renderSearch() { keepScroll($('#main'), 'search:' + (ui.saved ?? ''), drawSearch); }
+
+function drawSearch() {
   const main = $('#main'), was = document.activeElement as HTMLInputElement | null;
   // A re-render of open Search keeps focus on the same control; only the first open focuses the box.
   // render() rebuilds the side panel first, so a side row that had focus is already gone (activeElement is body).

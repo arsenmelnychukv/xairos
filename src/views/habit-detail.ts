@@ -1,6 +1,6 @@
 /** One habit's page (#/habits/<id>): stats, a year heatmap to fix past days, per-month counts and best streaks. */
 import type { Habit, Ymd } from '../types';
-import { $, esc } from '../lib/util';
+import { $, esc, keepScroll } from '../lib/util';
 import { DOW, MON, TODAY, addDays, parseYmd, ymd } from '../lib/dates';
 import { weekStartOf } from '../calendar';
 import { countOn, dayLevel, doneOn, goalOf, habitStats, metWeekFill, perMonth, perWeekOf, yearWeeks, type Run } from '../habits';
@@ -71,7 +71,9 @@ function topRuns(top: Run[], unit: 'day' | 'week'): string {
   }).join('');
 }
 
-export function renderHabitDetail(id: string) {
+export function renderHabitDetail(id: string) { keepScroll($('#main'), `habit:${id}:${ui.habitYear ?? ''}`, () => drawHabitDetail(id)); }
+
+function drawHabitDetail(id: string) {
   const hb = S.habits[id];
   // Before the first pull the habit may just not be here yet: wait, don't leave a deep link.
   if (!hb && S.checkpoint <= 0) { $('#main').innerHTML = '<div class="topbar"><h1></h1></div>'; return; }
