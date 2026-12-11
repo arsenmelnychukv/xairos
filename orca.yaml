@@ -1,0 +1,7 @@
+# Orca worktree config. Only used when the repo is opened in Orca.
+# Gitignored dirs every worktree needs, linked from the primary checkout (read from there, not the branch).
+worktree:
+  sharedDirectories:
+    - .claude        # agents, skills, hooks, settings
+    - node_modules   # shortcut: shared across branches, add a setup `npm ci` if a branch changes deps
+    - bin            # pocketbase binary

@@ -1,0 +1,2 @@
+# Gitignored files copied (not linked) into each new Orca worktree.
+server/.env
