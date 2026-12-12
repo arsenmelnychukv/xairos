@@ -16,6 +16,7 @@ import { askYesterday, renderHabits } from './views/habits';
 import { renderHabitDetail } from './views/habit-detail';
 import { renderSearch } from './views/search';
 import { parseMatrix } from './lib/matrixhash';
+import { captureInvite, fillAuthNote, showInvite } from './views/invite';
 
 const VIEWS: Record<Route, () => void> = {
   tasks: renderTasks, calendar: renderCalendar, timeline: renderTimeline, matrix: renderMatrix, focus: renderFocus, habits: () => (ui.habit ? renderHabitDetail(ui.habit) : renderHabits()), search: renderSearch,
@@ -42,7 +43,9 @@ export function softRender() {
 export const go = (hash: string) => { location.hash = hash; };
 
 export function readHash() {
-  if (!session) return;
+  // An invite link (#/invite/<token>): keep the token through sign-in, then ask to join.
+  const invited = captureInvite();
+  if (!session) { if (invited) fillAuthNote(); return; }
   // A query after the route (#/calendar?google=…) is handled elsewhere.
   const p = location.hash.replace(/^#\/?/, '').replace(/\?.*$/, '').split('/');
   ui.route = (p[0]! in VIEWS ? p[0] : 'tasks') as Route;
@@ -55,6 +58,7 @@ export function readHash() {
   ui.sideOpen = false;
   if (innerWidth <= 1100) ui.sel = null;
   render();
+  if (invited) showInvite();
 }
 
 /** Run a render that softRender deferred, once the user is no longer typing. */

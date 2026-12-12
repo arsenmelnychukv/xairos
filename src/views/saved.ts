@@ -2,10 +2,12 @@
 import type { SavedSearch } from '../types';
 import { $, esc, uid } from '../lib/util';
 import { knownLists, mergeFilter } from '../lib/filter';
-import { S, hasList, me, savedSearches, ui, upd } from '../store';
+import { S, hasList, me, savedSearches, server, sess, ui, upd } from '../store';
 import { closePop, menu, popover } from '../ui/popover';
 import { toast } from '../ui/toast';
 import { go, render } from '../app';
+import { syncNow } from '../sync/engine';
+import { copyInvite, linkPop } from './invite';
 
 /** Load a saved search into Search. List ids that no longer exist are dropped here; the stored copy stays. */
 export function openSaved(id: string) {
@@ -72,8 +74,20 @@ export function savedMenu(anchor: Element, id: string) {
     ['Rename…', () => nameDialog(anchor, 'Rename search', s.name, name => { const cur = S.searches[id]; if (!cur || cur.removed) return; upd('searches', { ...cur, name }); render(); refocus(id); })],
     ...(i > 0 ? [['Move up', () => { moveTo(id, i - 1); refocus(id); }] as [string, () => void]] : []),
     ...(i < all.length - 1 ? [['Move down', () => { moveTo(id, i + 1); refocus(id); }] as [string, () => void]] : []),
+    ['Share…', () => share(anchor, id)],
     ['Delete', () => del(s)],
   ]);
+}
+
+/** A one-time link that gives someone a copy of this saved search (personal-wave-2#03). */
+async function share(anchor: Element, id: string) {
+  const what = 'The person gets their own copy, which shows only tasks they can already see.';
+  try {
+    await syncNow(); // a search saved on this device must reach the server first
+    const inv = await server.invites.create(sess().token, { kind: 'search', targetId: id });
+    const url = await copyInvite(inv, what);
+    if (url) linkPop(anchor, url, what);
+  } catch (e) { toast((e as Error).message); }
 }
 
 /** Removed for good (no Trash), with Undo. */

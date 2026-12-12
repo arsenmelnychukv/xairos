@@ -278,6 +278,23 @@ describe.skipIf(!pbUrl)('notification buttons', () => {
     expect(t.fm!.done).toBeGreaterThan(1);
   });
 
+  it('Complete in a shared list writes the same completed activity as the app, against the original task', async () => {
+    const { a, id } = await setup();
+    const b = await srv.signup({ name: 'Bob', email: `bob-${randHex(4)}@xairos.test`, password: randHex(12) });
+    const L: List = { id: 'L-' + id, name: 'Shared', color: '0,0,0', ownerId: a.user.id, members: { [b.user.id]: 'edit' }, order: 1, mtime: 1 };
+    await srv.push(a.token, { lists: [L], tasks: [
+      task({ id: 'p-' + id, listId: L.id, due: '2026-11-07', createdBy: a.user.id, mtime: 1 }),
+      task({ id: 'q-' + id, listId: L.id, due: '2026-11-07', repeat: { freq: 'daily', interval: 1 }, createdBy: a.user.id, mtime: 1 } as Partial<Task>),
+    ] });
+    expect((await act(actToken(pushEnv.secret, 'task', 'p-' + id, b.user.id), 'complete')).status).toBe(200);
+    expect((await act(actToken(pushEnv.secret, 'task', 'q-' + id, b.user.id), 'complete')).status).toBe(200);
+    const done = (await pulled(a.token)).activity.filter(x => x.kind === 'completed').map(x => [x.taskId, x.actorId]).sort();
+    expect(done).toEqual([['p-' + id, b.user.id], ['q-' + id, b.user.id]].sort());
+    // The done copy is logged against the original, so no `created` for it.
+    const copy = (await pulled(a.token)).tasks.find(x => x.repeatOf === 'q-' + id)!;
+    expect((await pulled(a.token)).activity.filter(x => x.taskId === copy.id)).toEqual([]);
+  });
+
   it('moves a repeating task to its next date and logs a done copy', async () => {
     const { a, inbox, id } = await setup();
     await srv.push(a.token, { tasks: [task({ id: 'r-' + id, listId: inbox, due: '2026-11-07', repeat: { freq: 'daily', interval: 1 }, items: [{ id: 'i', title: 'x', done: true }], createdBy: a.user.id, mtime: 1 } as Partial<Task>)] });

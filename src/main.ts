@@ -20,6 +20,7 @@ import { checkReminders, initReminders, openTask } from './views/reminders';
 import { refreshPush } from './push';
 import { checkDigest, loadDigest } from './views/digest';
 import { renderAuth } from './views/auth';
+import { captureInvite, showInvite } from './views/invite';
 import { registerSW } from 'virtual:pwa-register';
 import { toast } from './ui/toast';
 
@@ -33,7 +34,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) flush
 addEventListener('storage', e => { if (e.key === SESSION_KEY) location.reload(); });
 
 async function boot() {
-  if (!session) return renderAuth('signin');
+  if (!session) { captureInvite(); return renderAuth('signin'); }
   saveSession();
   await loadLocal();
   subscribeSync();
@@ -44,6 +45,7 @@ async function boot() {
   refreshPush();
   loadDigest();
   handleGoogleReturn(); refreshGoogle(true);
+  showInvite(); // a pending invite link, after a reload or from before sign-in
   // Opened from a reminder notification: /?task=<id>
   const open = new URLSearchParams(location.search).get('task');
   if (open) { history.replaceState(null, '', location.pathname + location.hash); openTask(open); }

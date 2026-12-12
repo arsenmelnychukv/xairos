@@ -11,6 +11,8 @@ import { disablePush } from '../push';
 import { closePop, popover } from '../ui/popover';
 import { toast } from '../ui/toast';
 import { clearDigest, loadDigest } from './digest';
+import type { SignupResult } from '../server/adapter';
+import { clearInvite, fillAuthNote, openAccepted, pendingInvite, showInvite } from './invite';
 import wmDark from '../../assets/wordmark.svg';
 import wmLight from '../../assets/wordmark-light.svg';
 
@@ -35,15 +37,16 @@ export function renderAuth(mode: 'signin' | 'signup' = 'signin', err = '') {
     try {
       const email = $<HTMLInputElement>('#a-email').value, password = $<HTMLInputElement>('#a-pw').value;
       const res = mode === 'signup'
-        ? await server.signup({ name: $<HTMLInputElement>('#a-name').value, email, password })
+        ? await server.signup({ name: $<HTMLInputElement>('#a-name').value, email, password, invite: pendingInvite() || undefined })
         : await server.login({ email, password });
       await startSession(res, mode === 'signup');
     } catch (ex) { $('#a-err').textContent = (ex as Error).message; btn.disabled = false; }
   };
   setTimeout(() => (mode === 'signup' ? $('#a-name') : $('#a-email'))?.focus());
+  fillAuthNote();
 }
 
-export async function startSession(res: Session, isNew: boolean) {
+export async function startSession(res: SignupResult, isNew: boolean) {
   setSession(res); saveSession();
   await loadLocal();
   subscribeSync();
@@ -53,6 +56,8 @@ export async function startSession(res: Session, isNew: boolean) {
   if (!location.hash) location.hash = '#/tasks/today'; else readHash();
   render();
   loadDigest();
+  // Signed up with an invite link: the server already accepted it. Signed in: ask first.
+  if (res.invite) { clearInvite(); openAccepted(res.invite); } else showInvite();
 }
 
 async function endSession(erase: boolean) {

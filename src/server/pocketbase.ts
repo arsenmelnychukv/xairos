@@ -4,7 +4,7 @@
  */
 import PocketBase, { BaseAuthStore, ClientResponseError } from 'pocketbase';
 import type { Changes, PullResult, PushResult, Session, User } from '../types';
-import type { ApiToken, DigestSetting, ExtEvent, GoogleApi, GoogleStatus, PushApi, ServerAdapter, TokensApi } from './adapter';
+import type { ApiToken, DigestSetting, ExtEvent, GoogleApi, GoogleStatus, InviteAccepted, InviteCreated, InvitePeek, InvitesApi, PendingInvite, PushApi, ServerAdapter, SignupResult, TokensApi } from './adapter';
 import { ApiError } from '../lib/util';
 
 /** The user id inside a PocketBase JWT. */
@@ -52,7 +52,7 @@ export class PocketBaseServer implements ServerAdapter {
     }
   }
 
-  signup(input: { name: string; email: string; password: string }) { return this.call<Session>('/signup', { method: 'POST', body: input }); }
+  signup(input: { name: string; email: string; password: string; invite?: string }) { return this.call<SignupResult>('/signup', { method: 'POST', body: input }); }
   login(input: { email: string; password: string }) { return this.call<Session>('/login', { method: 'POST', body: input }); }
   /** Tokens are stateless JWTs: the server only drops the cookie, and the client forgets the token. */
   async logout(_token: string) {
@@ -68,6 +68,14 @@ export class PocketBaseServer implements ServerAdapter {
   async deleteAccount(token: string, password: string) { await this.call('/account/delete', { method: 'POST', token, body: { password } }); }
   pull(token: string, checkpoint: number) { return this.call<PullResult>('/sync', { token, query: { checkpoint } }); }
   push(token: string, changes: Partial<Changes>) { return this.call<PushResult>('/sync', { method: 'POST', token, body: changes }); }
+
+  readonly invites: InvitesApi = {
+    create: (token, input) => this.call<InviteCreated>('/invites', { method: 'POST', token, body: input }),
+    pending: (token, targetId, kind = 'list') => this.call<PendingInvite[]>('/invites', { token, query: { targetId, kind } }),
+    revoke: async (token, id) => { await this.call('/invites/' + encodeURIComponent(id), { method: 'DELETE', token }); },
+    peek: inviteToken => this.call<InvitePeek>('/invites/' + encodeURIComponent(inviteToken)),
+    accept: (token, inviteToken) => this.call<InviteAccepted>('/invites/' + encodeURIComponent(inviteToken) + '/accept', { method: 'POST', token }),
+  };
 
   readonly webPush: PushApi = {
     key: async token => (await this.call<{ publicKey: string }>('/push/key', { token })).publicKey,

@@ -2,7 +2,7 @@
 import { S, hasDb, onLocalChange, saveLocal, server, session, ui } from '../store';
 import { applyPull, clearSent, collectChanges } from './merge';
 import { TYPES } from '../types';
-import { ApiError } from '../lib/util';
+import { ApiError, sleep } from '../lib/util';
 import { toast } from '../ui/toast';
 import { softRender } from '../app';
 import { checkReminders } from '../views/reminders';
@@ -63,6 +63,16 @@ export async function doSync(): Promise<void> {
     Sync.running = false;
     if (Sync.again) { Sync.again = false; scheduleSync(50); }
   }
+}
+
+/**
+ * Sync and wait for it to finish, even when a sync is already running: that one may have
+ * started before a server-side change (an accepted invite) or a local one that must reach
+ * the server first. Gives up waiting after 15 s.
+ */
+export async function syncNow(): Promise<void> {
+  for (let i = 0; Sync.running && i < 300; i++) await sleep(50);
+  await doSync();
 }
 
 let unsubscribe: (() => void) | null = null;

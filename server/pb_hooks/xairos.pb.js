@@ -50,6 +50,45 @@ routerAdd("POST", "/api/xairos/lists/{id}/leave", (e) => {
   return e.noContent(204);
 }, $apis.requireAuth("users"));
 
+// ---- Invite links (personal-wave-2#03). The routes that take a token are rate-limited (migration 1794700800). ----
+
+// Body: {"kind": "list"|"search", "targetId": "...", "role": "edit"|"comment"|"view", "email"?: "..."}.
+routerAdd("POST", "/api/xairos/invites", (e) => {
+  const k = require(`${__hooks}/xairos_lib.js`);
+  return e.json(200, k.createInvite(e.app, e.auth.id, e.requestInfo().body));
+}, $apis.requireAuth("users"));
+
+routerAdd("GET", "/api/xairos/invites", (e) => {
+  const k = require(`${__hooks}/xairos_lib.js`);
+  const q = e.request.url.query();
+  return e.json(200, k.pendingInvites(e.app, e.auth.id, q.get("targetId"), q.get("kind")));
+}, $apis.requireAuth("users"));
+
+routerAdd("DELETE", "/api/xairos/invites/{id}", (e) => {
+  const k = require(`${__hooks}/xairos_lib.js`);
+  k.revokeInvite(e.app, e.auth.id, e.request.pathValue("id"));
+  return e.noContent(204);
+}, $apis.requireAuth("users"));
+
+// Public: what the join screen shows, for a valid token. No session.
+routerAdd("GET", "/api/xairos/invites/{token}", (e) => {
+  const k = require(`${__hooks}/xairos_lib.js`);
+  return e.json(200, k.peekInvite(e.app, e.request.pathValue("token")));
+});
+
+routerAdd("POST", "/api/xairos/invites/{token}/accept", (e) => {
+  const k = require(`${__hooks}/xairos_lib.js`);
+  return e.json(200, k.acceptInvite(e.app, e.auth.id, e.request.pathValue("token")));
+}, $apis.requireAuth("users"));
+
+// Tests: expire an invite now (the notifier secret, like purge-trash).
+routerAdd("POST", "/api/xairos/internal/invites/{id}/expire", (e) => {
+  const k = require(`${__hooks}/xairos_lib.js`);
+  k.requireNotifier(e.request.header.get("X-xairos-Secret"));
+  k.expireInvite(e.app, e.request.pathValue("id"));
+  return e.noContent(204);
+});
+
 // Delete the signed-in account for good. Body: {"password": "..."}.
 routerAdd("POST", "/api/xairos/account/delete", (e) => {
   const k = require(`${__hooks}/xairos_lib.js`);

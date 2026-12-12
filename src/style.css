@@ -221,6 +221,30 @@ select:focus-visible,.pop .dlg-input:focus-visible,.invite input:focus-visible,.
 .d-info{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-3)}
 .d-info div{display:flex;align-items:center;gap:6px}
 .d-info svg{width:14px;height:14px}
+/* Task feed: comments and activity, oldest first (src/views/feed.ts). */
+.feed{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line-c);padding-top:12px}
+.fd-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.fd-c{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:start}
+.fd-c .avatar{margin-top:2px}
+.fd-main{min-width:0;display:flex;flex-direction:column;gap:2px}
+.fd-meta{display:flex;align-items:baseline;gap:8px;font-size:13px;color:var(--text-2)}
+.fd-who{color:var(--text);font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fd-meta time,.fd-a time{font-size:calc(13px * var(--mono-scale));color:var(--text-2);flex:none}
+.fd-ed{font-size:12.5px;color:var(--text-2)}
+.fd-text{margin:0;color:var(--text);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.fd-more{margin:-4px -6px 0 0}
+.fd-a{display:flex;align-items:baseline;gap:8px;font-size:13px;color:var(--text-2);padding-left:34px;position:relative}
+.fd-a::before{content:"";position:absolute;left:10px;top:.6em;width:5px;height:5px;border-radius:50%;background:var(--text-2)}
+.fd-a span{min-width:0;flex:1}
+.fd-empty{margin:0;font-size:13px;color:var(--text-2)}
+.fd-comp{display:flex;flex-direction:column;gap:6px}
+.fd-in{width:100%;resize:vertical;min-height:60px;padding:8px 10px;border:1px solid var(--line-field);border-radius:var(--radius-sm);background:var(--ground);color:var(--text);line-height:1.45;outline:0}
+.fd-in::placeholder{color:var(--text-2)}
+.fd-in:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.fd-row{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.fd-row .btn{flex:none}
+.fd-hint{flex:1;font-size:12.5px;color:var(--text-2)}
+.fd-more:focus-visible,.fd-row .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .d-foot{height:44px;flex:none;border-top:1px solid var(--line-c);display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 22px;color:var(--text-2);font-size:13px}
 .d-created{font-size:calc(var(--text-size) * var(--mono-scale) - 1.5px);color:var(--text-3)}
 .d-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--text-3);gap:8px}
@@ -288,6 +312,10 @@ select:focus-visible,.pop .dlg-input:focus-visible,.invite input:focus-visible,.
 .invite input:focus{border-color:var(--accent-line)}
 .member .role{font-size:12.5px;color:var(--text-3)}
 .invite .btn{flex:none}
+.inv-link{padding:6px 8px 0}
+.inv-link .btn{width:100%}
+#sh-out .dlg-input{margin-top:8px}
+.inv-link .btn:focus-visible,.auth .btn:focus-visible,.member .icon-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(12px);opacity:0;background:var(--text);color:var(--ground);box-shadow:var(--shadow-pop);border-radius:8px;padding:10px 14px;display:flex;gap:16px;align-items:center;font-size:14px;transition:opacity var(--dur-1) var(--ease-exit),transform var(--dur-1) var(--ease-exit);z-index:200;pointer-events:none}
 .toast.on{opacity:1;transform:translateX(-50%);pointer-events:auto;transition:opacity var(--dur-2) var(--ease-out),transform var(--dur-2) var(--ease-out)}
@@ -665,6 +693,9 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
 .brand .art svg{width:120px;height:96px;max-width:100%;display:block}
 .brand .wm{height:40px;width:auto;display:block}
 .auth-sub{color:var(--text-2);font-size:14px;text-align:center;margin-bottom:22px}
+.inv-q{font-size:18px;font-weight:600;color:var(--text);text-align:center;margin:0 0 8px}
+.inv-q+.auth-sub{margin-top:0}
+.auth .inv-q~.btn+.btn{margin-top:10px}
 .auth .tabs{display:flex;gap:2px;border:1px solid var(--line-c);border-radius:var(--radius-sm);padding:2px;margin-bottom:14px}
 .auth .tabs button{flex:1;height:34px;border-radius:4px;font-size:14px;color:var(--text-2);transition:background var(--dur-1) var(--ease-out),color var(--dur-1) var(--ease-out)}
 .auth .tabs button.on{background:var(--raised);color:var(--text)}
@@ -777,12 +808,12 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
   .pop .fld input:not([type=checkbox]){height:44px}
   /* Fields the line above missed: due popover selects, tags prompt (also in .tok-row, a popover too), share dialog input and select. Font stays 16px. */
   .pop .fld .btn{height:44px}
-  .pop .fld select,.pop .dlg-input,.invite input,.invite select{height:44px}
+  .pop .fld select,.pop .dlg-input,.invite input,.invite select,.member select{height:44px}
   /* Share row is now 44px tall; centring keeps the drawn 32px Invite button, and its hit area, inside it. */
   .invite{align-items:center}
   /* Reminder, share and popover buttons: drawn 32px stays. Insets count from the padding box: .btn.sec has a 1px border so 30+7+7=44 (.btn.pri 32+14=46). Vertical only, so no sideways overlap; room in .rem-s (10px margin), .rem-b card (12px padding), .pop .btns (8px, 4px, plus 6px .pop padding). */
-  .rem-b .btn,.invite .btn,.pop .btns .btn{position:relative}
-  .rem-b .btn::after,.invite .btn::after,.pop .btns .btn::after{content:"";position:absolute;inset:-7px 0}
+  .rem-b .btn,.invite .btn,.inv-link .btn,.pop .btns .btn{position:relative}
+  .rem-b .btn::after,.invite .btn::after,.inv-link .btn::after,.pop .btns .btn::after{content:"";position:absolute;inset:-7px 0}
   /* Due popover weekdays: "On" label sits alone, .days takes its own row (7 buttons cannot reach 44 wide beside a 52px label). Buttons grow to 44 tall and flex across the row; hidden attribute on #dp-days still works as display is untouched. ::after adds 2px each side (half the 4px gap) so hit areas touch, never overlap. The due popover (only it holds #dp-days) is widened to the viewport minus 8px each side; !important beats the inline width:320px from popover(). Measured at 375px: popover 359, button 43x44, hit 47x45; at 360px: popover 344, button 41x44, hit 44 to 45 x 45 (at the limit). The test pane's 8px scrollbar takes 8px from the row. */
   .pop:has(#dp-days){width:calc(100vw - 16px)!important}
   #dp-days{flex-wrap:wrap}
@@ -791,6 +822,9 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
   .pop .days button::after{content:"";position:absolute;inset:0 -2px}
   /* Matrix quick-add and Search inputs: the 44px box minus its 1px border left a 42px input; 1px negative margins make the input 44px tall, font stays 16px. */
   .qa input,.search-box input{height:44px;margin:-1px 0}
+  /* Task feed: Send, Save and Cancel are real 44px buttons; Ctrl+Enter has no phone keyboard, so its hint goes. */
+  .fd-row .btn{height:44px}
+  .fd-hint{visibility:hidden}
   /* Task checkbox: drawn 18px box stays; invisible hit area 45 tall by 45 wide. Insets count from the padding box (the 1.5px border sits outside it), so the base is 15px: 15+15+15=45 tall (inside the 46px row), 15+14+16=45 wide (14px left reaches the row edge, 16px right ends 14.5px past the box, 15.5px before the title). The priority dot is not a control. */
   .row>.cb{position:relative}
   .row>.cb::after{content:"";position:absolute;inset:-15px -16px -15px -14px}

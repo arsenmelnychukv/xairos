@@ -36,12 +36,14 @@ PocketBase 0.40.6 with JavaScript hooks. The app never touches PocketBase collec
 
 | Route | Does |
 |---|---|
-| `POST /api/xairos/signup`, `/login` | Returns `{token, user}` and sets the httpOnly session cookie (the web app keeps no token). Passwords use PocketBase's bcrypt. Tokens last 90 days. 10 wrong passwords lock the email for 15 minutes (429). |
+| `POST /api/xairos/signup`, `/login` | Returns `{token, user}` and sets the httpOnly session cookie (the web app keeps no token). Sign-up takes an optional `invite` token: it opens sign-up on a closed server and is accepted with the new account (`invite` in the result). Passwords use PocketBase's bcrypt. Tokens last 90 days. 10 wrong passwords lock the email for 15 minutes (429). |
 | `POST /api/xairos/account/delete` | Body `{password}`. Erases the account: owned lists and their tasks, habits, focus, push, tokens, Google link. Shared lists lose the user. |
 | `GET /api/xairos/sync?checkpoint=N` | Pull everything visible with `seq > N` |
 | `POST /api/xairos/sync` | Push dirty entities; returns `{checkpoint, id2error}` |
 | `GET /api/xairos/users?email=` | Look up a user to share with |
 | `POST /api/xairos/lists/:id/leave` | Leave a shared list |
+| `POST /api/xairos/invites`, `GET …/invites?targetId=&kind=`, `DELETE …/invites/:id` | Owner only: create a one-time invite link (7 days; the token is shown once), list the pending ones (never the token), revoke one |
+| `GET /api/xairos/invites/:token`, `POST …/invites/:token/accept` | Public look-up `{kind, targetName, role, inviterName}` for the join screen; accept (session) joins the list with the invite's role, or copies a shared saved search. One 404 for unknown, used, revoked and expired links |
 | `GET /api/xairos/push/key` | The VAPID public key, or `''` when push is not set up |
 | `POST /api/xairos/push/subscribe`, `/unsubscribe` | Store or drop this browser's push subscription and its time zone |
 | `GET /api/xairos/google`, `POST …/google/auth-url`, `GET …/google/callback`, `POST …/google/finish`, `POST …/google/disconnect`, `GET …/google/events` | Google Calendar: status, start sign-in, Google's return, pasted-address fallback, disconnect, events for the app |
@@ -53,11 +55,11 @@ PocketBase 0.40.6 with JavaScript hooks. The app never touches PocketBase collec
 | `GET /api/xairos/internal/changes?since=N`, `POST …/internal/push/gone`, `POST …/internal/purge-trash` | Notifier only (`X-xairos-Secret` header): changed lists and tasks plus all subscriptions; drop expired ones; empty old Trash now (a daily cron does it at 04:17) |
 | realtime `signals/<userId>` | Bumped on every change that affects the user; the client then pulls (`needSync`) |
 
-- `server/pb_migrations/` creates the collections: `entities` (every list, task, habit and focus record, with the client object in `data`), `revoked`, `counters` (the global `seq`), `signals`, `push_subs`, `google_links` and `api_tokens`. All but `signals` are locked to the hooks.
+- `server/pb_migrations/` creates the collections: `entities` (every list, task, habit, focus record, saved search, layout, comment and activity line, with the client object in `data`), `revoked`, `counters` (the global `seq`), `signals`, `push_subs`, `google_links`, `api_tokens` and `invites` (a SHA-256 of each token, never the token). All but `signals` are locked to the hooks.
 - `server/pb_hooks/xairos_lib.js` holds the logic and mirrors `src/server/local.ts`. `test/contract.test.ts` runs the same cases against both.
 - **Background reminders** come from the notifier, a small Node process next to PocketBase (`server/notifier/`). PocketBase's hook runtime has no ECDH or ECDSA, so it cannot encrypt or sign Web Push itself. Every 30 s the notifier pulls changes from the internal route, works out which reminders are due in each device's time zone, and sends them with `node:crypto` (RFC 8291 encryption, RFC 8292 VAPID; no dependencies). Sent reminders are kept in `server/notifier_data/state.json`, so a restart does not resend them. Pushes only go to the known push services (Google, Mozilla, Apple, Microsoft).
 - **Env** (`server/.env`, made by `npm run vapid`, never committed): `XAIROS_VAPID_PUBLIC`, `XAIROS_VAPID_PRIVATE`, `XAIROS_VAPID_SUBJECT` (set it to a real `mailto:`; Apple rejects bad ones), `XAIROS_NOTIFIER_SECRET`. PocketBase needs the public key and the secret; the notifier needs all four. Never regenerate the VAPID keys on a live server: every device would have to turn background reminders on again.
-- Brute force: PocketBase rate-limits `/login` (30/min), `/account/delete` (5/min) and `/push/action` (60/min) per client IP, read from Caddy's `X-Forwarded-For` (migration `1794268800`). PocketBase's own `auth-with-password` route is off.
+- Brute force: PocketBase rate-limits `/login` (30/min), `/account/delete` (5/min) and `/push/action` (60/min) per client IP, and the invite routes that take a token (`GET /invites/…` 60/min, `POST /invites/…` 30/min; migration `1794700800`), read from Caddy's `X-Forwarded-For` (migration `1794268800`). PocketBase's own `auth-with-password` route is off.
 - Trash: tasks in Trash for 30 days are deleted for good (cron in `xairos.pb.js`, rule in `src/lib/trash.ts`).
 - Web session: `/login` and `/signup` also set the `xairos_session` cookie (httpOnly, `Secure`, `SameSite=Strict`, as long as the token); `POST /api/xairos/logout` and account deletion clear it. The cookie only signs a request in when it names that user in `X-xairos-User`. A cross-site form or link cannot send that header, which is the CSRF guard, and a tab still signed in as an older account gets a 401 instead of the new account's data. `Authorization` headers (API clients, Shortcuts tokens) work as before. The cookie is always `Secure`; browsers accept that on `http://localhost` and `127.0.0.1` during development.
 
@@ -140,8 +142,10 @@ curl -X POST "$XAIROS/api/xairos/quick-add" -H "Authorization: Bearer kai_…" -
   - A change on another device triggers a pull over PocketBase realtime (SSE). In `dev:local` mode, BroadcastChannel does this between tabs.
   - The rail shows sync status. Backups can be exported and imported as JSON.
 - **Sharing.**
-  - Right-click a list, or use the people icon, to share by email.
-  - Roles are *Can edit* and *Can view*. The server enforces them.
+  - Right-click a list, or use the people icon, to share by email with an existing account, or copy an invite link for someone without one. A link works once, for 7 days; the owner sees pending links and can revoke them.
+  - Roles are *Can edit*, *Can comment* and *Can view*. The server enforces them. *Can comment* reads like *Can view* and may also comment.
+  - Tasks in shared lists show comments and an activity log ("Bob completed this") in the detail pane. You edit or delete your own comments; the list owner may delete any.
+  - A saved search can be shared with a one-time link: the other person gets their own copy, which runs on the tasks they can already see.
   - Owners can change roles or remove members. Members can leave a list.
   - Tasks in shared lists can be assigned to a member. There is also an "Assigned to Me" view.
 - **Reminders.**

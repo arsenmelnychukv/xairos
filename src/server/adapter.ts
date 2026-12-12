@@ -1,11 +1,12 @@
-import type { Changes, PullResult, PushResult, Session, User } from '../types';
+import type { Changes, PullResult, PushResult, Role, Session, User } from '../types';
 
 /**
  * The backend contract (ROADMAP.md §3). `LocalServer` implements it in
  * localStorage for demo and offline use; `PocketBaseServer` is the real one.
  */
 export interface ServerAdapter {
-  signup(input: { name: string; email: string; password: string }): Promise<Session>;
+  /** `invite`: a pending invite token. It opens sign-up on a closed server and is accepted with it (`invite` in the result). */
+  signup(input: { name: string; email: string; password: string; invite?: string }): Promise<SignupResult>;
   login(input: { email: string; password: string }): Promise<Session>;
   logout(token: string): Promise<void>;
   findUser(token: string, email: string): Promise<User | null>;
@@ -23,12 +24,35 @@ export interface ServerAdapter {
    * `sessionGone` fires when another tab or device ended this session.
    */
   subscribe(token: string, on: { needSync(): void; sessionGone(): void }): () => void;
+  /** Invite links: join a list with a role, or take a copy of a saved search. Never part of /sync. */
+  invites: InvitesApi;
   /** Web Push for background reminders. Absent when the backend cannot send pushes. */
   webPush?: PushApi;
   /** Google Calendar connection (step 10). Absent when the backend has none. */
   google?: GoogleApi;
   /** Personal API tokens for quick add from Apple Shortcuts (step 11). */
   tokens?: TokensApi;
+}
+
+export type SignupResult = Session & { invite?: InviteAccepted };
+/** `list`: join a list with `role`. `search`: a one-time copy of a saved search (no role). */
+export type InviteKind = 'list' | 'search';
+export interface InviteCreated { id: string; token: string; url: string; expiresAt: number }
+export interface PendingInvite { id: string; role: Role | ''; email: string; expiresAt: number }
+/** What the public look-up gives a token holder, and nothing more. */
+export interface InvitePeek { kind: InviteKind; targetName: string; role: Role | ''; inviterName: string }
+/** `targetId`: the joined list, or the new saved search's id. */
+export interface InviteAccepted { kind: InviteKind; targetId: string; role: Role | '' }
+export interface InvitesApi {
+  /** Owner of the target only (403 otherwise). The token and URL are in the result once, never again. Single use, 7 days. */
+  create(token: string, input: { kind: InviteKind; targetId: string; role?: Role; email?: string }): Promise<InviteCreated>;
+  /** Pending (unused, unrevoked, unexpired) invites for a target the caller owns. */
+  pending(token: string, targetId: string, kind?: InviteKind): Promise<PendingInvite[]>;
+  revoke(token: string, id: string): Promise<void>;
+  /** Public, no session. 404 for an unknown, used, revoked or expired token alike. */
+  peek(inviteToken: string): Promise<InvitePeek>;
+  /** Needs a session. Same 404 as peek; a second accept of the same token fails. */
+  accept(token: string, inviteToken: string): Promise<InviteAccepted>;
 }
 
 export interface ApiToken { id: string; name: string; prefix: string; created: number; lastUsed: number }

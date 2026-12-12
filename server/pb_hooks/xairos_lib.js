@@ -3,7 +3,7 @@
 // from xairos.pb.js, because route handlers cannot see file-level code.
 // Mirrors src/server/local.ts; test/contract.test.ts runs against both.
 
-const TYPES = ["lists", "tasks", "habits", "focus", "searches", "layouts"];
+const TYPES = ["lists", "tasks", "habits", "focus", "searches", "layouts", "comments", "activity"];
 // Types only their owner can read or write.
 const PRIVATE = ["habits", "focus", "searches", "layouts"];
 const SEQ_ID = "globalseq000000";
@@ -93,6 +93,9 @@ const people = (l) => (l ? [l.ownerId].concat(Object.keys(l.members || {})) : []
 const peopleCol = (l) => "|" + people(l).join("|") + "|";
 const canRead = (l, me) => !!l && !l.removed && (l.ownerId === me || !!(l.members || {})[me]);
 const canWrite = (l, me) => !!l && !l.removed && (l.ownerId === me || (l.members || {})[me] === "edit");
+// Owner, edit and comment members: who may add comments.
+const canComment = (l, me) => !!l && !l.removed && (l.ownerId === me || ["edit", "comment"].indexOf((l.members || {})[me]) >= 0);
+const ROLES = ["edit", "comment", "view"];
 
 function dataOf(rec) {
   const raw = rec.get("data");
@@ -112,8 +115,10 @@ function getRow(tx, type, eid) {
 function putRow(tx, type, rec, obj) {
   if (!rec) { rec = new Record(tx.findCollectionByNameOrId("entities")); rec.set("type", type); rec.set("eid", obj.id); }
   rec.set("owner", obj.ownerId || "");
-  rec.set("listId", type === "tasks" ? obj.listId || "" : "");
-  rec.set("prevListId", type === "tasks" ? obj.prevListId || "" : "");
+  const follows = FOLLOWS_LIST.indexOf(type) >= 0;
+  rec.set("listId", follows ? obj.listId || "" : "");
+  rec.set("prevListId", follows ? obj.prevListId || "" : "");
+  rec.set("taskId", FEED.indexOf(type) >= 0 ? obj.taskId || "" : "");
   rec.set("people", type === "lists" ? peopleCol(obj) : "");
   rec.set("seq", obj.seq);
   rec.set("mtime", obj.mtime || 0);
@@ -125,6 +130,101 @@ function putRow(tx, type, rec, obj) {
 
 function rows(tx, filter, params) {
   return tx.findRecordsByFilter("entities", filter, "seq", 0, 0, params || {}).filter(Boolean);
+}
+
+// ---- Comments and activity (personal-wave-2#04). Mirrors src/server/local.ts. ----
+// Rows visible to whoever sees their `listId`, like tasks; they follow their task's list.
+const FEED = ["comments", "activity"];
+const FOLLOWS_LIST = ["tasks", "comments", "activity"];
+const FEED_TYPES = "(type = 'comments' || type = 'activity')";
+const COMMENT_MAX = 2000;
+/** A comment's `created` from the client (written offline, synced later), or now if it is not a sane time. */
+// Within the int column's range (and year 33658), else now.
+const saneMs = (v, now) => { const n = Number(v); return isFinite(n) && n > 0 && n < 1e15 ? Math.floor(n) : now; };
+const createdAt = (v, now) => { const n = Number(v); return isFinite(n) && n > 0 && n <= now + 60000 ? Math.floor(n) : now; };
+
+/** Comment and activity rows of a list (`listId`) or of a task (`taskId`). */
+function feedRows(tx, col, id) {
+  return rows(tx, FEED_TYPES + " && " + col + " = {:id}", { id });
+}
+/** Bump (and, for a deleted list, tombstone) a list's comments and activity, as its tasks. */
+function bumpFeed(tx, c, listId, remove) {
+  for (const rec of feedRows(tx, "listId", listId)) {
+    const type = rec.getString("type"), x = dataOf(rec);
+    if (remove && !x.removed) { x.removed = true; stampServer(type, x, ["removed"]); }
+    x.seq = c.next();
+    putRow(tx, type, rec, x);
+  }
+}
+
+/**
+ * The activity a task push writes: stored task `ex` (null for a new row) against `t`.
+ * Plain-JS twin of activityDiff in src/server/activity.ts (keep in step).
+ */
+function activityDiff(ex, t) {
+  if (t.removed) return [];
+  if (!ex) {
+    if (t.repeatOf && t.done) return [{ taskId: t.repeatOf, kind: "completed" }];
+    return [{ taskId: t.id, kind: "created" }];
+  }
+  if (ex.removed) return [];
+  const out = [];
+  if (!ex.done && t.done) out.push({ taskId: t.id, kind: "completed" });
+  if (ex.done && !t.done) out.push({ taskId: t.id, kind: "reopened" });
+  if ((ex.assignee || "") !== (t.assignee || "")) out.push({ taskId: t.id, kind: "assigned", to: t.assignee || "" });
+  if (ex.listId !== t.listId) out.push({ taskId: t.id, kind: "moved", to: t.listId });
+  if ((ex.due || "") !== (t.due || "")) out.push({ taskId: t.id, kind: "due", to: t.due || "" });
+  return out;
+}
+/** Write the activity of a task push, only in lists with at least one member. */
+function logActivity(tx, c, me, ex, t, L) {
+  if (!L || !Object.keys(L.members || {}).length) return;
+  const now = Date.now();
+  for (const a of activityDiff(ex, t)) {
+    const x = { id: $security.randomString(16).toLowerCase(), taskId: a.taskId, listId: t.listId, actorId: me, kind: a.kind, at: now, mtime: now, seq: c.next() };
+    if (a.to !== undefined) x.to = a.to;
+    putRow(tx, "activity", null, x);
+  }
+}
+
+/**
+ * One pushed comment; returns the people to wake, or null for NO_PERMISSION. New: the task
+ * must exist and the pusher must be able to comment on its list; the server sets `authorId`
+ * and `listId`. Stored: `taskId`, `listId`, `authorId` and `created` keep their stored values;
+ * only the author changes `text`, and the author or the list owner deletes (or restores).
+ */
+function pushComment(tx, c, me, inc) {
+  if (!inc.id || typeof inc.id !== "string") return null;
+  const { rec, obj: ex } = getRow(tx, "comments", inc.id);
+  if (!ex) {
+    const task = getRow(tx, "tasks", inc.taskId).obj;
+    const L = task && !task.removed ? getRow(tx, "lists", task.listId).obj : null;
+    if (!task || task.removed || task.deleted || !canComment(L, me)) return null;
+    // Built field by field: nothing else the client sent (ownerId, edited) is stored.
+    const now = Date.now();
+    const x = { id: inc.id, taskId: task.id, listId: task.listId, authorId: me, text: String(inc.text == null ? "" : inc.text).slice(0, COMMENT_MAX), created: createdAt(inc.created, now), prevListId: null, mtime: saneMs(inc.mtime, now), seq: c.next() };
+    if (inc.removed) { x.removed = true; x.removedBy = me; }
+    if (inc.fm && typeof inc.fm === "object") x.fm = inc.fm;
+    putRow(tx, "comments", null, x);
+    return people(L);
+  }
+  const L = getRow(tx, "lists", ex.listId).obj, x = mergeEntity("comments", ex, inc);
+  const author = ex.authorId === me && canComment(L, me);
+  const textChanged = x.text !== ex.text, removedChanged = !!x.removed !== !!ex.removed;
+  const task = getRow(tx, "tasks", ex.taskId).obj;
+  if (!task || task.removed || task.deleted || !canRead(L, me) || (textChanged && !author) || (removedChanged && !author && L.ownerId !== me)) return null;
+  // Owner moderation is final: a comment someone else deleted comes back only by the list owner.
+  if (removedChanged && !x.removed && ex.removedBy && ex.removedBy !== me && L.ownerId !== me) return null;
+  const next = Object.assign({}, x, { taskId: ex.taskId, listId: ex.listId, authorId: ex.authorId, created: ex.created, prevListId: ex.prevListId || null, text: String(x.text == null ? "" : x.text).slice(0, COMMENT_MAX), seq: c.next() });
+  delete next.ownerId;
+  // Who deleted it: server-set, never from the client.
+  if (!next.removed) delete next.removedBy;
+  else if (removedChanged) next.removedBy = me;
+  else if (ex.removedBy) next.removedBy = ex.removedBy; else delete next.removedBy;
+  const edited = textChanged ? Date.now() : ex.edited;
+  if (edited) next.edited = edited; else delete next.edited;
+  putRow(tx, "comments", rec, next);
+  return people(L);
 }
 
 function addRevoked(tx, user, listId, seq) {
@@ -145,14 +245,21 @@ function notify(app, users) {
   }
 }
 
+/**
+ * Body: {name, email, password, invite?}. A live invite token opens sign-up on a closed server
+ * and is accepted in the same transaction (so one link makes at most one account). On an open
+ * server an invite that no longer works is skipped. The result carries `invite` when one was used.
+ */
 function signup(app, body) {
-  if (!openSignup(app)) throw new ForbiddenError("Sign-up is closed.");
+  body = body || {};
+  const invite = String(body.invite || ""), open = openSignup(app);
+  if (!open && !invite) throw new ForbiddenError("Sign-up is closed.");
   const name = String(body.name || "").trim(), email = normEmail(body.email), password = String(body.password || "");
   if (!name) throw new BadRequestError("Please enter your name.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestError("Please enter a valid email.");
   if (password.length < 8) throw new BadRequestError("Password must be at least 8 characters.");
   if (findUserByEmail(app, email)) throw new ApiError(409, "An account with this email already exists.");
-  let user;
+  let user, joined = null, ppl = [];
   app.runInTransaction((tx) => {
     user = new Record(tx.findCollectionByNameOrId("users"));
     user.set("email", email); user.set("name", name); user.setPassword(password);
@@ -161,9 +268,15 @@ function signup(app, body) {
     const inbox = { id: "inbox-" + user.id, name: "Inbox", color: "120,120,130", ownerId: user.id, members: {}, inbox: true, order: 0, mtime: Date.now(), seq: c.next() };
     putRow(tx, "lists", null, inbox);
     c.save();
+    if (!open) { const r = acceptIn(tx, user.id, invite); joined = r.out; ppl = r.ppl; } // a bad invite rolls the account back
   });
-  notify(app, [user.id]);
-  return { token: user.newAuthToken(), user: pubUser(user) };
+  if (open && invite) {
+    try { app.runInTransaction((tx) => { const r = acceptIn(tx, user.id, invite); joined = r.out; ppl = r.ppl; }); } catch (_) { /* used or expired: a plain sign-up */ }
+  }
+  notify(app, [user.id].concat(ppl));
+  const out = { token: user.newAuthToken(), user: pubUser(user) };
+  if (joined) out.invite = joined;
+  return out;
 }
 
 // Per-account lockout: after LOCK_FAILS wrong passwords within LOCK_MS, the email is
@@ -219,7 +332,7 @@ function login(app, body) {
 
 function pull(app, me, cp) {
   cp = Math.max(0, parseInt(cp, 10) || 0);
-  const out = { checkpoint: app.findRecordById("counters", SEQ_ID).getInt("value"), lists: [], tasks: [], habits: [], focus: [], searches: [], layouts: [], users: [], revoked: [] };
+  const out = { checkpoint: app.findRecordById("counters", SEQ_ID).getInt("value"), lists: [], tasks: [], habits: [], focus: [], searches: [], layouts: [], comments: [], activity: [], users: [], revoked: [] };
   const needle = "|" + me + "|";
   const visible = rows(app, "type = 'lists' && removed = false && people ~ {:p}", { p: needle }).map(dataOf).filter((l) => canRead(l, me));
   const vis = {};
@@ -230,10 +343,11 @@ function pull(app, me, cp) {
   if (ids.length) {
     const params = { cp };
     const ors = ids.map((id, i) => { params["l" + i] = id; return `listId = {:l${i}} || prevListId = {:l${i}}`; });
-    for (const rec of rows(app, `type = 'tasks' && seq > {:cp} && (${ors.join(" || ")})`, params)) {
-      const t = dataOf(rec);
-      if (vis[t.listId]) out.tasks.push(t);
-      else if (t.prevListId && vis[t.prevListId]) out.tasks.push({ id: t.id, removed: true });
+    // Tasks, and their comments and activity: seen by whoever sees their list.
+    for (const rec of rows(app, `(type = 'tasks' || ${FEED_TYPES}) && seq > {:cp} && (${ors.join(" || ")})`, params)) {
+      const t = dataOf(rec), type = rec.getString("type");
+      if (vis[t.listId]) out[type].push(t);
+      else if (t.prevListId && vis[t.prevListId]) out[type].push({ id: t.id, removed: true });
     }
   }
   for (const type of PRIVATE) out[type] = rows(app, "type = {:t} && owner = {:me} && seq > {:cp}", { t: type, me, cp }).map(dataOf);
@@ -262,11 +376,13 @@ function push(app, me, ch) {
       const owner = ex ? ex.ownerId : me;
       let mem = Object.assign({}, isOwner ? l.members || {} : ex.members || {});
       if (ex && ex.inbox) mem = {};
-      for (const u of Object.keys(mem)) if (u === owner || ["edit", "view"].indexOf(mem[u]) < 0 || !findUser(tx, u)) delete mem[u];
+      for (const u of Object.keys(mem)) if (u === owner || ROLES.indexOf(mem[u]) < 0 || !findUser(tx, u)) delete mem[u];
       const seq = c.next();
       const next = Object.assign({}, l, { ownerId: owner, members: mem, inbox: !!(ex && ex.inbox), seq });
       const before = people(ex), after = people(next);
       for (const u of before) if (after.indexOf(u) < 0) addRevoked(tx, u, l.id, seq);
+      // Deleting the list or removing a member voids its pending invite links.
+      if (ex && (next.removed || before.some((u) => after.indexOf(u) < 0))) revokeInvites(tx, "list", l.id);
       const added = after.some((u) => before.indexOf(u) < 0);
       if (next.removed || (added && ex)) {
         for (const trec of rows(tx, "type = 'tasks' && listId = {:l}", { l: l.id })) {
@@ -275,6 +391,7 @@ function push(app, me, ch) {
           t.seq = c.next();
           putRow(tx, "tasks", trec, t);
         }
+        bumpFeed(tx, c, l.id, !!next.removed);
       }
       // A removed list keeps its people column, so they still receive the tombstone.
       putRow(tx, "lists", rec, next);
@@ -288,8 +405,20 @@ function push(app, me, ch) {
       if (!canWrite(L, me) || (ex && !canWrite(fromL, me))) { id2error[inc.id] = "NO_PERMISSION"; continue; }
       const prevListId = ex && ex.listId !== t.listId ? ex.listId : (ex && ex.prevListId) || null;
       putRow(tx, "tasks", rec, Object.assign({}, t, { prevListId, seq: c.next() }));
+      // A moved task takes its comments and activity along; the old list's members get tombstones.
+      if (ex && ex.listId !== t.listId) for (const frec of feedRows(tx, "taskId", t.id)) {
+        const type = frec.getString("type"), x = dataOf(frec);
+        x.prevListId = ex.listId; x.listId = t.listId; stampServer(type, x, ["listId"]); x.seq = c.next();
+        putRow(tx, type, frec, x);
+      }
+      logActivity(tx, c, me, ex, t, L);
       touch(people(L)); if (fromL) touch(people(fromL));
     }
+    for (const inc of ch.comments || []) {
+      const ppl = pushComment(tx, c, me, inc || {});
+      if (ppl) touch(ppl); else id2error[(inc || {}).id] = "NO_PERMISSION";
+    }
+    // ch.activity, if a client sends it, is ignored: activity is server-written.
     for (const type of PRIVATE) for (const inc of ch[type] || []) {
       // One record per user: another user cannot claim this id first.
       if (type === "layouts" && inc.id !== "layout-" + me) { id2error[inc.id] = "NO_PERMISSION"; continue; }
@@ -297,6 +426,8 @@ function push(app, me, ch) {
       if (ex && ex.ownerId !== me) { id2error[inc.id] = "NO_PERMISSION"; continue; }
       const x = ex ? mergeEntity(type, ex, inc) : inc;
       putRow(tx, type, rec, Object.assign({}, x, { ownerId: me, seq: c.next() }));
+      // A deleted saved search voids its pending share links.
+      if (type === "searches" && x.removed && ex && !ex.removed) revokeInvites(tx, "search", x.id);
     }
     c.save();
     checkpoint = c.value;
@@ -320,6 +451,156 @@ function leaveList(app, me, listId) {
     c.save();
   });
   notify(app, ppl);
+}
+
+// ---- Invite links (personal-wave-2#03): join a list, or take a copy of a saved search ----
+// Mirrors the invites in src/server/local.ts. Single use, 7 days, revocable. The token is
+// shown once; only its SHA-256 is stored. Never part of /sync.
+
+const INVITE_MS = 7 * 864e5, MAX_PENDING = 50;
+const ROLE_RANK = { view: 1, comment: 2, edit: 3 };
+const INVITE_KINDS = ["list", "search"];
+// One answer for unknown, used, revoked and expired tokens, so a token holder learns nothing more.
+const inviteGone = () => new NotFoundError("This invite link is not valid. Ask for a new one.");
+
+function jsonOf(rec, field) {
+  const raw = rec.get(field);
+  if (raw === null || raw === undefined) return null;
+  try { return typeof raw === "string" ? JSON.parse(raw || "null") : JSON.parse(toString(raw) || "null"); } catch (_) { return null; }
+}
+
+/** The invite's target if `me` owns it: a shared-able list (not the Inbox) or a saved search. */
+function ownedTarget(app, kind, targetId, me) {
+  if (kind === "list") { const l = getRow(app, "lists", targetId).obj; return l && !l.removed && !l.inbox && l.ownerId === me ? l : null; }
+  if (kind === "search") { const x = getRow(app, "searches", targetId).obj; return x && !x.removed && x.ownerId === me ? x : null; }
+  return null;
+}
+
+const PENDING = "kind = {:k} && targetId = {:t} && usedAt = 0 && revokedAt = 0";
+
+/** Void every pending invite for a target (list deleted, member removed). */
+function revokeInvites(tx, kind, targetId) {
+  const now = Date.now();
+  for (const r of tx.findRecordsByFilter("invites", PENDING, "", 0, 0, { k: kind, t: targetId }).filter(Boolean)) { r.set("revokedAt", now); tx.save(r); }
+}
+
+/** Body: {kind: "list" | "search", targetId, role (lists: edit | comment | view), email?}. */
+function createInvite(app, me, body) {
+  body = body || {};
+  const kind = String(body.kind || ""), targetId = String(body.targetId || "");
+  if (INVITE_KINDS.indexOf(kind) < 0) throw new BadRequestError("Unknown invite kind.");
+  const role = kind === "list" ? String(body.role || "") : "";
+  if (kind === "list" && ROLES.indexOf(role) < 0) throw new BadRequestError("Pick a role: edit, comment or view.");
+  const t = ownedTarget(app, kind, targetId, me);
+  if (!t) throw new ForbiddenError("Only the owner can invite.");
+  const now = Date.now();
+  const open = app.findRecordsByFilter("invites", PENDING + " && expiresAt > {:n}", "", 0, 0, { k: kind, t: targetId, n: now }).filter(Boolean);
+  if (open.length >= MAX_PENDING) throw new BadRequestError("Too many pending invites. Revoke some first.");
+  const token = $security.randomString(32);
+  const r = new Record(app.findCollectionByNameOrId("invites"));
+  r.set("tokenHash", $security.sha256(token)); r.set("kind", kind); r.set("targetId", targetId); r.set("role", role);
+  r.set("createdBy", me); r.set("email", normEmail(body.email).slice(0, 200)); r.set("created", now); r.set("expiresAt", now + INVITE_MS);
+  r.set("usedBy", ""); r.set("usedAt", 0); r.set("revokedAt", 0);
+  // A search invite carries a copy of the filter as it is now; the recipient gets that copy.
+  if (kind === "search") r.set("data", { name: String(t.name || ""), filter: t.filter || {}, text: String(t.text || "") });
+  app.save(r);
+  const base = ($os.getenv("XAIROS_PUBLIC_URL") || "").replace(/\/$/, "");
+  return { id: r.id, token, url: base + "/#/invite/" + token, expiresAt: now + INVITE_MS };
+}
+
+/** Pending invites for a target the caller owns. Never the token: {id, role, email, expiresAt}. */
+function pendingInvites(app, me, targetId, kind) {
+  kind = INVITE_KINDS.indexOf(String(kind || "")) >= 0 ? String(kind) : "list";
+  targetId = String(targetId || "");
+  if (!ownedTarget(app, kind, targetId, me)) throw new ForbiddenError("Only the owner can see invites.");
+  return app.findRecordsByFilter("invites", PENDING + " && expiresAt > {:n}", "-created", 0, 0, { k: kind, t: targetId, n: Date.now() }).filter(Boolean)
+    .map((r) => ({ id: r.id, role: r.getString("role"), email: r.getString("email"), expiresAt: r.getInt("expiresAt") }));
+}
+
+function revokeInvite(app, me, id) {
+  let r;
+  try { r = app.findRecordById("invites", String(id || "")); } catch (_) { r = null; }
+  if (!r || !ownedTarget(app, r.getString("kind"), r.getString("targetId"), me)) throw new NotFoundError("No such invite.");
+  if (!r.getInt("usedAt") && !r.getInt("revokedAt")) { r.set("revokedAt", Date.now()); app.save(r); }
+}
+
+/** A usable invite for this token, or the one 404. */
+function liveInvite(app, token) {
+  token = String(token || "");
+  if (!/^[A-Za-z0-9]{20,64}$/.test(token)) throw inviteGone();
+  let r;
+  try { r = app.findFirstRecordByFilter("invites", "tokenHash = {:h}", { h: $security.sha256(token) }); } catch (_) { r = null; }
+  if (!r || r.getInt("usedAt") || r.getInt("revokedAt") || r.getInt("expiresAt") <= Date.now() || !findUser(app, r.getString("createdBy"))) throw inviteGone();
+  return r;
+}
+
+/** The list an invite joins, while its inviter still owns it. */
+function inviteList(app, r) {
+  const row = getRow(app, "lists", r.getString("targetId"));
+  if (!row.obj || row.obj.removed || row.obj.inbox || row.obj.ownerId !== r.getString("createdBy")) throw inviteGone();
+  return row;
+}
+
+/** Public (no session): only what the join screen shows. */
+function peekInvite(app, token) {
+  const r = liveInvite(app, token), kind = r.getString("kind");
+  const name = kind === "list" ? inviteList(app, r).obj.name : (jsonOf(r, "data") || {}).name;
+  return { kind, targetName: String(name || ""), role: r.getString("role"), inviterName: findUser(app, r.getString("createdBy")).getString("name") };
+}
+
+/**
+ * Use an invite. A list invite adds the caller with its role (an existing member is only
+ * ever upgraded; the owner changes nothing and keeps the link unused), stamped like
+ * leaveList so every device pulls it. A search invite adds a copy to the caller's own
+ * saved searches. Returns {kind, targetId, role}: targetId is the list, or the new search.
+ */
+function acceptIn(tx, me, token) {
+  const r = liveInvite(tx, token), kind = r.getString("kind"), now = Date.now();
+  const used = () => { r.set("usedBy", me); r.set("usedAt", now); tx.save(r); };
+  const c = counter(tx);
+  if (kind === "list") {
+    const { rec, obj: l } = inviteList(tx, r);
+    const want = r.getString("role"), cur = (l.members || {})[me];
+    if (l.ownerId === me) return { out: { kind, targetId: l.id, role: want }, ppl: [] };
+    used();
+    if (cur && (ROLE_RANK[cur] || 0) >= (ROLE_RANK[want] || 0)) return { out: { kind, targetId: l.id, role: cur }, ppl: [] };
+    l.members = Object.assign({}, l.members || {});
+    l.members[me] = want;
+    stampServer("lists", l, ["members"]);
+    l.seq = c.next();
+    putRow(tx, "lists", rec, l);
+    // A new member's devices receive the existing tasks (as when the owner adds them).
+    if (!cur) {
+      for (const trec of rows(tx, "type = 'tasks' && listId = {:l}", { l: l.id })) { const t = dataOf(trec); t.seq = c.next(); putRow(tx, "tasks", trec, t); }
+      bumpFeed(tx, c, l.id, false);
+    }
+    c.save();
+    return { out: { kind, targetId: l.id, role: want }, ppl: people(l) };
+  }
+  const d = jsonOf(r, "data") || {};
+  const mine = rows(tx, "type = 'searches' && owner = {:me} && removed = false", { me }).map(dataOf);
+  const order = mine.reduce((m, x) => Math.max(m, (x.order || 0) + 1), 0);
+  const x = { id: $security.randomString(16).toLowerCase(), name: String(d.name || "Shared search").slice(0, 200), filter: d.filter || {}, text: String(d.text || ""), order, ownerId: me, mtime: now };
+  x.fm = seedStamps("searches", x);
+  x.seq = c.next();
+  putRow(tx, "searches", null, x);
+  used();
+  c.save();
+  return { out: { kind, targetId: x.id, role: "" }, ppl: [me] };
+}
+
+function acceptInvite(app, me, token) {
+  let res = null;
+  app.runInTransaction((tx) => { res = acceptIn(tx, me, token); });
+  if (res.ppl.length) notify(app, res.ppl);
+  return res.out;
+}
+
+/** Test hook (notifier secret): make an invite expired now. */
+function expireInvite(app, id) {
+  const r = app.findRecordById("invites", String(id || ""));
+  r.set("expiresAt", Date.now() - 1);
+  app.save(r);
 }
 
 // ---- Web Push subscriptions and the notifier feed ----
@@ -670,6 +951,7 @@ function deleteAccount(app, me, body) {
         if (!l.removed) for (const x of people(l)) if (x !== me) addRevoked(tx, x, l.id, seq);
         // Tombstones keep only ids, so no content outlives the account.
         for (const trec of trows) putRow(tx, "tasks", trec, { id: dataOf(trec).id, listId: l.id, removed: true, mtime: now, seq: c.next() });
+        for (const frec of feedRows(tx, "listId", l.id)) putRow(tx, frec.getString("type"), frec, { id: dataOf(frec).id, listId: l.id, taskId: frec.getString("taskId"), removed: true, mtime: now, seq: c.next() });
         putRow(tx, "lists", lrec, { id: l.id, ownerId: me, members: {}, removed: true, mtime: now, seq });
       } else if (!l.removed && (l.members || {})[me]) {
         delete l.members[me];
@@ -687,6 +969,9 @@ function deleteAccount(app, me, body) {
       }
     }
     for (const rec of rows(tx, "(type = 'habits' || type = 'focus' || type = 'searches' || type = 'layouts') && owner = {:me}", { me })) tx.delete(rec);
+    // Invites they made go; invites they used keep their used mark but not their id.
+    for (const rec of tx.findRecordsByFilter("invites", "createdBy = {:u}", "", 0, 0, { u: me }).filter(Boolean)) tx.delete(rec);
+    for (const rec of tx.findRecordsByFilter("invites", "usedBy = {:u}", "", 0, 0, { u: me }).filter(Boolean)) { rec.set("usedBy", ""); tx.save(rec); }
     for (const col of ["push_subs", "api_tokens", "revoked", "google_links"]) {
       for (const rec of tx.findRecordsByFilter(col, "user = {:u}", "", 0, 0, { u: me }).filter(Boolean)) tx.delete(rec);
     }
@@ -716,6 +1001,8 @@ function purgeTrash(app, now) {
       t.seq = c.next();
       putRow(tx, "tasks", rec, t);
       for (const u of people(getRow(tx, "lists", t.listId).obj)) affected[u] = true;
+      // Its comments and activity go for good; clients drop them with the task's tombstone.
+      for (const frec of feedRows(tx, "taskId", t.id)) tx.delete(frec);
       n++;
     }
     if (n) c.save();
@@ -873,10 +1160,11 @@ function cookieAuth(e) {
 }
 
 module.exports = {
-  signup, login, pull, push, leaveList, findUserByEmail, pubUser,
+  signup, login, pull, push, leaveList, findUserByEmail, pubUser, canRead, canWrite, canComment,
   vapidPublic, pushSubscribe, pushUnsubscribe, digestGet, digestSave, requireNotifier, notifierChanges, pushGone,
   googleConfig, googleStatus, googleAuthUrl, googleFinish, googleDisconnect, googleEvents, googleLinks, googleUpdate,
   listTokens, createToken, revokeToken, tokenUser, quickAdd, habitList, habitCheck,
   pushAction, purgeTrash, deleteAccount,
+  createInvite, pendingInvites, revokeInvite, peekInvite, acceptInvite, expireInvite,
   setSessionCookie, clearSessionCookie, cookieAuth,
 };

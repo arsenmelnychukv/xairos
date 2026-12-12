@@ -3,7 +3,8 @@ import type { Filter } from './lib/filter';
 
 export type Ymd = string;
 export type Priority = 0 | 1 | 3 | 5;
-export type Role = 'edit' | 'view';
+/** A list member's role. `comment` reads like `view` and may also add comments on tasks. */
+export type Role = 'edit' | 'comment' | 'view';
 
 export interface RepeatRule {
   freq: 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -148,17 +149,56 @@ export interface Layout extends Entity {
   ownerId?: string;
 }
 
+/**
+ * A comment on a task in a shared list. Visible to everyone who sees `listId`. The server
+ * sets `authorId` and `listId` (from the task), and keeps `taskId`, `authorId` and `created`
+ * from the first push. Only the author changes `text`; the author or the list owner deletes, and only
+ * the list owner restores a comment someone else deleted.
+ */
+export interface TaskComment extends Entity {
+  taskId: string;
+  listId: string;
+  authorId: string;
+  /** Plain text, at most COMMENT_MAX characters. */
+  text: string;
+  created: number;
+  /** When the text was last edited. Unset: never. */
+  edited?: number;
+  /** Who deleted it (server-set). A comment the list owner deleted comes back only by the owner. */
+  removedBy?: string;
+}
+export const COMMENT_MAX = 2000;
+
+export type ActivityKind = 'created' | 'completed' | 'reopened' | 'assigned' | 'moved' | 'due';
+/**
+ * One line of a task's activity log ("Bob completed this"). Written only by the servers,
+ * when a task push changes the task in a list with at least one member; never pushed.
+ */
+export interface Activity extends Entity {
+  taskId: string;
+  listId: string;
+  actorId: string;
+  kind: ActivityKind;
+  at: number;
+  /** assigned: the new assignee id; moved: the new list id; due: the new date. Empty when cleared. */
+  to?: string;
+}
+
 export interface User { id: string; name: string; email: string }
 export interface Session { token: string; user: User }
 
-export const TYPES = ['lists', 'tasks', 'habits', 'focus', 'searches', 'layouts'] as const;
+export const TYPES = ['lists', 'tasks', 'habits', 'focus', 'searches', 'layouts', 'comments', 'activity'] as const;
 export type EntityType = (typeof TYPES)[number];
-export interface EntityMap { lists: List; tasks: Task; habits: Habit; focus: FocusRecord; searches: SavedSearch; layouts: Layout }
+export interface EntityMap { lists: List; tasks: Task; habits: Habit; focus: FocusRecord; searches: SavedSearch; layouts: Layout; comments: TaskComment; activity: Activity }
+/** Types a client pushes. `activity` is written by the servers only. */
+export const PUSH_TYPES = TYPES.filter((t): t is Exclude<EntityType, 'activity'> => t !== 'activity');
+export type PushType = (typeof PUSH_TYPES)[number];
 
 /** Dirty entities pushed to the server. */
-export type Changes = { [K in EntityType]: EntityMap[K][] };
+export type Changes = { [K in PushType]: EntityMap[K][] };
 
 export interface PullResult extends Changes {
+  activity: Activity[];
   checkpoint: number;
   users: User[];
   /** List ids this user lost access to. */
@@ -176,6 +216,8 @@ export interface ClientDb {
   focus: Record<string, FocusRecord>;
   searches: Record<string, SavedSearch>;
   layouts: Record<string, Layout>;
+  comments: Record<string, TaskComment>;
+  activity: Record<string, Activity>;
   users: Record<string, User>;
   checkpoint: number;
   /** id -> mtime at the moment it was marked dirty. */

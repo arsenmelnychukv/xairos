@@ -63,13 +63,38 @@ describe('LocalStore', () => {
     db.tasks.a = task('a', { seq: 1 });
     db.tasks.b = task('b', { seq: 2 });
     await s.save(db);
-    applyPull(db, { checkpoint: 9, lists: [], tasks: [task('a', { title: 'from server', seq: 8 }), { id: 'b', removed: true } as Task], habits: [], focus: [], searches: [], layouts: [], users: [], revoked: [] });
+    applyPull(db, { checkpoint: 9, lists: [], tasks: [task('a', { title: 'from server', seq: 8 }), { id: 'b', removed: true } as Task], habits: [], focus: [], searches: [], layouts: [], comments: [], activity: [], users: [], revoked: [] });
     await s.save(db);
     s.close();
     const back = await (await LocalStore.open(user)).load();
     expect(back.tasks.a!.title).toBe('from server');
     expect(back.tasks.b).toBeUndefined();
     expect(back.checkpoint).toBe(9);
+  });
+
+  it('adds the comments and activity stores to a database saved before them, and round-trips both', async () => {
+    // A version-3 database: the stores before comments existed.
+    await new Promise<void>((res, rej) => {
+      const r = indexedDB.open('xairos-' + user, 3);
+      r.onupgradeneeded = () => { for (const t of ['lists', 'tasks', 'habits', 'focus', 'searches', 'layouts', 'meta']) r.result.createObjectStore(t, t === 'meta' ? undefined : { keyPath: 'id' }); };
+      r.onsuccess = () => { r.result.close(); res(); };
+      r.onerror = () => rej(r.error);
+    });
+    const s = await LocalStore.open(user);
+    const db = await s.load();
+    expect([db.comments, db.activity, db.dirty.comments]).toEqual([{}, {}, {}]);
+    markDirty(db, 'comments', { id: 'c1', taskId: 'a', listId: 'L1', authorId: user, text: 'offline note', created: 50 }, 100);
+    db.activity.x1 = { id: 'x1', taskId: 'a', listId: 'L1', actorId: 'u2', kind: 'completed', at: 60, seq: 4 };
+    await s.save(db);
+    s.close();
+    const back = await (await LocalStore.open(user)).load();
+    expect(back.comments.c1!.text).toBe('offline note');
+    expect(back.activity.x1!.kind).toBe('completed');
+    expect(back.dirty.comments).toEqual({ c1: 100 });
+    // Comments push; activity never does.
+    const { changes } = collectChanges(back);
+    expect(changes.comments.map(c => c.id)).toEqual(['c1']);
+    expect('activity' in changes).toBe(false);
   });
 
   it('keeps accounts apart and destroy erases one', async () => {

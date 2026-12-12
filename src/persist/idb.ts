@@ -14,7 +14,8 @@ import { migrateIndexedDb } from '../lib/rename';
 
 // 2: the searches store.
 // 3: the layouts store.
-const VERSION = 3;
+// 4: the comments and activity stores.
+const VERSION = 4;
 const dbName = (userId: string) => 'xairos-' + userId;
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
@@ -27,7 +28,7 @@ type Row = { id: string; mtime?: number; seq?: number; removed?: boolean };
 const sigOf = (e: { mtime?: number; seq?: number; removed?: boolean }): Sig => `${e.mtime || 0}|${e.seq || 0}|${e.removed ? 1 : 0}`;
 
 export class LocalStore {
-  private sigs: Record<EntityType, Map<string, Sig>> = { lists: new Map(), tasks: new Map(), habits: new Map(), focus: new Map(), searches: new Map(), layouts: new Map() };
+  private sigs: Record<EntityType, Map<string, Sig>> = { lists: new Map(), tasks: new Map(), habits: new Map(), focus: new Map(), searches: new Map(), layouts: new Map(), comments: new Map(), activity: new Map() };
   private chain: Promise<void> = Promise.resolve();
 
   private constructor(private idb: IDBDatabase, readonly userId: string) {}

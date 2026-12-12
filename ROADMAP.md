@@ -50,9 +50,9 @@ This file covers what is missing before xairos is a complete product, and ideas 
   - ~~Daily digest ("Your day at 8:00").~~ Done (`src/digest.ts`).
   - Nag or repeat until acknowledged.
 - **Sharing:**
-  - Invite links and pending invites for people without an account, sent by email.
-  - Share folders and filters, not only lists.
-  - Comments and an activity log per task ("Bob completed …").
+  - ~~Invite links and pending invites for people without an account~~ Done (links); sending them by email waits for SMTP.
+  - Share folders and filters, not only lists. Saved searches: done (one-time copy links). Folders: not yet.
+  - ~~Comments and an activity log per task ("Bob completed …").~~ Done (`src/views/feed.ts`, types `comments` and `activity`).
   - Notification center with @mentions.
   - An "edit" vs "comment-only" role.
 - **Organisation:**
@@ -131,10 +131,15 @@ This file covers what is missing before xairos is a complete product, and ideas 
 | `POST /auth/signup` | `{name, email, password}` | `{token, user}`; also creates an `inbox-<uid>` list |
 | `POST /auth/login` | `{email, password}` | `{token, user}` |
 | `POST /auth/logout` | – | – |
-| `GET /sync?checkpoint=N` | – | `{checkpoint, lists[], tasks[], habits[], focus[], users[], revoked[]}` |
-| `POST /sync` | `{lists[], tasks[], habits[], focus[]}` (dirty entities) | `{checkpoint, id2error{id: NO_PERMISSION}}` |
+| `GET /sync?checkpoint=N` | – | `{checkpoint, lists[], tasks[], habits[], focus[], searches[], layouts[], comments[], activity[], users[], revoked[]}` |
+| `POST /sync` | `{lists[], tasks[], habits[], focus[], searches[], layouts[], comments[]}` (dirty entities; `activity` is never pushed) | `{checkpoint, id2error{id: NO_PERMISSION}}` |
 | `GET /users?email=` | – | public `{id, name, email}` or 404 |
 | `POST /lists/:id/leave` | – | – |
+| `POST /invites` | `{kind: list\|search, targetId, role?, email?}` | `{id, token, url, expiresAt}`; owner of the target only (403); single use, 7 days |
+| `GET /invites?targetId=&kind=` | – | pending `[{id, role, email, expiresAt}]`, never the token; owner only |
+| `DELETE /invites/:id` | – | revokes; owner only |
+| `GET /invites/:token` | – (no auth) | `{kind, targetName, role, inviterName}` or 404 |
+| `POST /invites/:token/accept` | – | `{kind, targetId, role}`; joins the list (upgrade, never downgrade) or copies the saved search; 404 alike for unknown, used, revoked or expired |
 | WS `needSync` | `{users[]}` | the client calls `GET /sync` |
 
 These are the server rules the client relies on.
@@ -146,7 +151,11 @@ These are the server rules the client relies on.
 - **Permissions:**
   - The list owner can do everything.
   - The `edit` role can change tasks and the list's name and colour.
+  - The `comment` role reads like `view` and may add comments. `canComment` (owner, `edit`, `comment`) decides who comments.
+  - Comments are visible to everyone who sees the task's list. The server sets `authorId` (the session) and `listId` (the task's), and keeps `taskId`, `authorId` and `created` from the first push. Only the author changes the text; the author or the list owner deletes. A comment follows its task to another list, and goes when Trash purges the task.
+  - Activity (`created`, `completed`, `reopened`, `assigned`, `moved`, `due`) is written by the server when a task push changes the task in a list with at least one member, with the pushing user as actor. A repeating task's done copy logs `completed` against the original. Clients never push it.
   - The `view` role can only read.
+  - Invites are not synced: they live in their own collection and only the `/invites` routes touch them. Deleting the list, removing a member or deleting the account voids pending invites.
   - Only the owner can change members or delete the list.
   - Habits and focus records are private to their owner.
 - **Conflicts:** the server merges each pushed entity with its stored copy per field, using the `fm` stamps (`src/sync/fields.ts`). `STALE` is no longer returned.

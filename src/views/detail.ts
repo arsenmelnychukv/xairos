@@ -16,6 +16,7 @@ import { MAX_REMINDERS, remLabel } from '../reminders';
 import { focusedOn } from './focus';
 import { fmtMins } from '../focus';
 import { fitStart } from '../timeline';
+import { bindFeed, canComment, feedHtml } from './feed';
 
 import { render } from '../app';
 
@@ -47,7 +48,7 @@ function drawDetail() {
       ${shared ? `<button class="icon-btn" id="d-assign" aria-label="Assign" ${ro ? 'disabled' : ''}>${t.assignee ? avatarHtml(S.users[t.assignee] || { id: t.assignee, name: '?' }, 22) : I.person}</button>` : ''}
       <button class="icon-btn" id="d-close" aria-label="Close">${I.close}</button>
     </div>
-    ${ro ? `<div class="d-ro">${t.deleted ? `In Trash — restore it to edit.${trashedAt(t) > 0 ? ` Deleted for good in ${trashDaysLeft(t) === 1 ? '1 day' : trashDaysLeft(t) + ' days'}.` : ''}` : 'View only — shared by ' + esc(userName(l?.ownerId))}</div>` : ''}
+    ${ro ? `<div class="d-ro">${t.deleted ? `In Trash — restore it to edit.${trashedAt(t) > 0 ? ` Deleted for good in ${trashDaysLeft(t) === 1 ? '1 day' : trashDaysLeft(t) + ' days'}.` : ''}` : (canComment(t.listId) ? 'Can comment — shared by ' : 'View only — shared by ') + esc(userName(l?.ownerId))}</div>` : ''}
     <div class="d-body">
       <div class="d-tt"><button class="cb ${t.done ? 'on' : ''}" id="d-cb" aria-label="Complete" ${ro ? 'disabled' : ''}>${I.check}</button>
         <textarea class="d-title" id="d-title" rows="1" placeholder="What would you like to do?" ${ro ? 'disabled' : ''}>${esc(t.title)}</textarea></div>
@@ -70,6 +71,7 @@ function drawDetail() {
         ${focusedOn(t.id) ? `<div>${I.focus}Focused ${fmtMins(focusedOn(t.id))}</div>` : ''}
         ${shared ? `<div>${I.person}Created by ${esc(userName(t.createdBy))}${t.assignee ? ` · Assigned to ${esc(userName(t.assignee))}` : ''}</div>` : ''}
       </div>
+      ${feedHtml(t)}
     </div>
     <div class="d-foot">
       <span class="mono d-created">created ${made.getDate()} ${MON[made.getMonth()]}</span>
@@ -78,6 +80,7 @@ function drawDetail() {
   const title = $<HTMLTextAreaElement>('#d-title'), desc = $<HTMLTextAreaElement>('#d-desc');
   autosize(title); autosize(desc);
   $('#d-close').onclick = () => { ui.sel = null; render(); };
+  bindFeed(t, pane);
   if (ro) return;
   title.oninput = () => { t.title = title.value.replace(/\n/g, ' '); autosize(title); touch(t); refreshRow(t); };
   title.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); desc.focus(); } };
