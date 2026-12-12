@@ -54,17 +54,23 @@ svg{display:block}
 .nav-item .cnt{font-size:12px;color:var(--text-3)}
 .nav-item.on .cnt{color:var(--text-2)}
 .nav-item .shared{width:14px;height:14px;color:var(--text-3)}
+.nav-item.in-folder{padding-left:28px}
+.side-folder .fcaret{width:12px;height:12px;margin-right:-4px;color:var(--text-3);flex:none;transition:transform var(--dur-1) var(--ease-out)}
+.side-folder.closed .fcaret{transform:rotate(-90deg)}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;margin:0 4.5px}
 .side-sep{height:1px;background:var(--line-c);margin:8px 10px}
 .side-head{display:flex;align-items:center;justify-content:space-between;height:32px;padding:0 10px;color:var(--text-3);font-size:12.5px;margin-top:6px}
 .side-head button{width:22px;height:22px;border-radius:4px;display:grid;place-items:center;color:var(--text-3);opacity:0}
 .side-head:hover button{opacity:1}
+.side-head button:focus-visible{opacity:1;outline:2px solid var(--accent);outline-offset:1px}
+@media (hover:none){.side-head button{opacity:1}}
 .side-head button:hover{background:color-mix(in oklab,var(--text) 6%,transparent);color:var(--text-2)}
 .side-head button svg{width:14px;height:14px}
+.side-acts{display:flex;align-items:center;gap:4px}
 .side-head .caret{display:flex;align-items:center;gap:4px;cursor:pointer}
 .side-head .caret svg{width:12px;height:12px;transition:transform var(--dur-1) var(--ease-out)}
 .side-head.closed .caret svg{transform:rotate(-90deg)}
-@media (prefers-reduced-motion:reduce){.side-head .caret svg{transition:none}}
+@media (prefers-reduced-motion:reduce){.side-head .caret svg,.side-folder .fcaret{transition:none}}
 
 /* ===== main column ===== */
 .main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--ground)}
@@ -793,6 +799,8 @@ mark{background:color-mix(in oklab,var(--prio-med) 30%,transparent);color:inheri
   .side-head .caret{align-self:stretch}
   .side-head button{position:relative}
   .side-head button::after{content:"";position:absolute;inset:-11px}
+  /* Add folder and Add list sit side by side: a 22px gap makes their 44px hit areas meet without overlapping. */
+  .side-acts{gap:22px}
   /* Detail checkbox: drawn 18px box stays. Insets count from the padding box (15px, 1.5px border outside it), which starts 14px below the top of .d-body (scroll clip), so the hit area runs from 6.5px to 51.5px: 15+9+21 = 45 tall; 15+17+13 = 45 wide (right edge 11.5px past the box, 0.5px before the title). The title row gets 6px extra bottom margin so the 45.5px hit area does not cover the Due row. */
   .d-tt .cb{position:relative}
   .d-tt .cb::after{content:"";position:absolute;inset:-9px -13px -21px -17px}

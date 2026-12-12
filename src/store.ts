@@ -2,7 +2,7 @@
  * Client state: the signed-in session, the local db (cached per account in
  * IndexedDB), UI state, prefs and read helpers. Views import from here.
  */
-import type { ClientDb, EntityMap, EntityType, List, SavedSearch, Session, Task, User } from './types';
+import type { ClientDb, EntityMap, EntityType, LayoutItem, List, SavedSearch, Session, Task, User } from './types';
 import { TYPES } from './types';
 import { esc, lsDel, lsGet, lsSet, uid } from './lib/util';
 import { emptyDb, markDirty, rememberAll } from './sync/merge';
@@ -10,6 +10,7 @@ import type { ServerAdapter } from './server/adapter';
 import { LocalServer } from './server/local';
 import { PocketBaseServer } from './server/pocketbase';
 import { LocalStore } from './persist/idb';
+import { flatten, reconcile, toItems } from './lib/sidebar-layout';
 import { TODAY, dueClass, fmtDue } from './lib/dates';
 import { pinnedTz, tzCity, when } from './lib/tz';
 import { migrateLocalStorage } from './lib/rename';
@@ -150,8 +151,14 @@ export const me = () => sess().user.id;
 export const inboxId = () => 'inbox-' + me();
 export const allTasks = () => Object.values(S.tasks).filter(t => !t.removed);
 export const live = () => allTasks().filter(t => !t.deleted && (S.lists[t.listId] || t.listId === inboxId()));
-export const userLists = () => Object.values(S.lists).filter(l => !l.removed && !l.inbox)
-  .sort((a, b) => (a.order || 0) - (b.order || 0) || a.name.localeCompare(b.name));
+export const layoutId = () => 'layout-' + me();
+/** The side panel: the user's lists in their own order, grouped in folders. */
+export const sideTree = () => reconcile(S.layouts[layoutId()]?.items, Object.values(S.lists).filter(l => !l.removed && !l.inbox));
+/** The user's lists in side panel order (folder contents in place). */
+export const userLists = () => flatten(sideTree());
+/** The current layout in its write form (stale ids dropped). */
+export const layoutItems = () => toItems(sideTree());
+export const saveLayout = (items: LayoutItem[]) => upd('layouts', { ...(S.layouts[layoutId()] || { id: layoutId() }), items });
 export const listById = (id: string): List | undefined => S.lists[id];
 export const listName = (id: string) => (id === inboxId() || S.lists[id]?.inbox) ? 'Inbox' : (S.lists[id]?.name || 'Inbox');
 /**

@@ -56,7 +56,7 @@ This file covers what is missing before xairos is a complete product, and ideas 
   - Notification center with @mentions.
   - An "edit" vs "comment-only" role.
 - **Organisation:**
-  - Folders (list groups), list reordering by drag.
+  - ~~Folders (list groups), list reordering by drag.~~ Done (`src/lib/sidebar-layout.ts`, `src/views/side.ts`).
   - Kanban with custom columns (sections) instead of date buckets.
   - Real nested subtasks (parent and child tasks, not just checklist items).
   - Tags with colours and nesting.

@@ -17,7 +17,7 @@ export function openSaved(id: string) {
 }
 
 /** Ask for a name. `then` gets the trimmed name; empty names are refused. */
-function nameDialog(anchor: Element, title: string, value: string, then: (name: string) => void) {
+export function nameDialog(anchor: Element, title: string, value: string, then: (name: string) => void) {
   const p = popover(anchor, `<h4>${title}</h4><input class="dlg-input" aria-label="Name" placeholder="Name" value="${esc(value)}"><div class="btns"><button class="btn sec" data-x>Cancel</button><button class="btn pri" data-ok>Save</button></div>`, 260);
   const inp = $<HTMLInputElement>('input', p); inp.focus(); inp.select();
   const back = () => (anchor as HTMLElement).isConnected && (anchor as HTMLElement).focus();

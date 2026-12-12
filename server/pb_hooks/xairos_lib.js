@@ -3,9 +3,9 @@
 // from xairos.pb.js, because route handlers cannot see file-level code.
 // Mirrors src/server/local.ts; test/contract.test.ts runs against both.
 
-const TYPES = ["lists", "tasks", "habits", "focus", "searches"];
+const TYPES = ["lists", "tasks", "habits", "focus", "searches", "layouts"];
 // Types only their owner can read or write.
-const PRIVATE = ["habits", "focus", "searches"];
+const PRIVATE = ["habits", "focus", "searches", "layouts"];
 const SEQ_ID = "globalseq000000";
 
 // ---- Per-field merge: plain-JS copy of src/sync/fields.ts (keep in step) ----
@@ -219,7 +219,7 @@ function login(app, body) {
 
 function pull(app, me, cp) {
   cp = Math.max(0, parseInt(cp, 10) || 0);
-  const out = { checkpoint: app.findRecordById("counters", SEQ_ID).getInt("value"), lists: [], tasks: [], habits: [], focus: [], searches: [], users: [], revoked: [] };
+  const out = { checkpoint: app.findRecordById("counters", SEQ_ID).getInt("value"), lists: [], tasks: [], habits: [], focus: [], searches: [], layouts: [], users: [], revoked: [] };
   const needle = "|" + me + "|";
   const visible = rows(app, "type = 'lists' && removed = false && people ~ {:p}", { p: needle }).map(dataOf).filter((l) => canRead(l, me));
   const vis = {};
@@ -291,6 +291,8 @@ function push(app, me, ch) {
       touch(people(L)); if (fromL) touch(people(fromL));
     }
     for (const type of PRIVATE) for (const inc of ch[type] || []) {
+      // One record per user: another user cannot claim this id first.
+      if (type === "layouts" && inc.id !== "layout-" + me) { id2error[inc.id] = "NO_PERMISSION"; continue; }
       const { rec, obj: ex } = getRow(tx, type, inc.id);
       if (ex && ex.ownerId !== me) { id2error[inc.id] = "NO_PERMISSION"; continue; }
       const x = ex ? mergeEntity(type, ex, inc) : inc;
@@ -648,7 +650,8 @@ function quickAdd(app, me, body) {
  * Needs the password again. Lists the user owns are erased with their tasks
  * (members get a revoke and keep nothing); shared lists they were on lose
  * them as a member, and tasks assigned to them there are unassigned. Habits,
- * focus records, push subscriptions, API tokens and the Google link go too.
+ * focus records, the sidebar layout, push subscriptions, API tokens and the
+ * Google link go too.
  */
 function deleteAccount(app, me, body) {
   const self = findUser(app, me);
@@ -683,7 +686,7 @@ function deleteAccount(app, me, body) {
         }
       }
     }
-    for (const rec of rows(tx, "(type = 'habits' || type = 'focus' || type = 'searches') && owner = {:me}", { me })) tx.delete(rec);
+    for (const rec of rows(tx, "(type = 'habits' || type = 'focus' || type = 'searches' || type = 'layouts') && owner = {:me}", { me })) tx.delete(rec);
     for (const col of ["push_subs", "api_tokens", "revoked", "google_links"]) {
       for (const rec of tx.findRecordsByFilter(col, "user = {:u}", "", 0, 0, { u: me }).filter(Boolean)) tx.delete(rec);
     }

@@ -9,8 +9,8 @@ import { clone } from '../lib/util';
 import { changedPaths, copyPaths, mergeEntity, stampChanges } from './fields';
 
 export const emptyDb = (): ClientDb => ({
-  lists: {}, tasks: {}, habits: {}, focus: {}, searches: {}, users: {}, checkpoint: 0,
-  dirty: { lists: {}, tasks: {}, habits: {}, focus: {}, searches: {} },
+  lists: {}, tasks: {}, habits: {}, focus: {}, searches: {}, layouts: {}, users: {}, checkpoint: 0,
+  dirty: { lists: {}, tasks: {}, habits: {}, focus: {}, searches: {}, layouts: {} },
 });
 
 /**

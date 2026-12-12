@@ -9,12 +9,13 @@ import type { Task } from '../types';
 import { TODAY, tomorrow } from '../lib/dates';
 import { setLocalWhen, when } from '../lib/tz';
 import { DEFAULT_DUR, clampMin, fromMin, snap } from '../calendar';
-import { S, ord, touch } from '../store';
+import { S, inboxId, layoutItems, ord, saveLayout, touch } from '../store';
 import { closePop } from './popover';
 import { toast } from './toast';
 import { del, guard, moveTo } from '../actions';
 import { render } from '../app';
 import { dropSaved } from '../views/saved';
+import { dropAt, moveToFolder } from '../lib/sidebar-layout';
 
 let drag: { id: string } | null = null;
 let marked: HTMLElement | null = null;
@@ -44,8 +45,17 @@ function zoneProps(t: Task, zone: HTMLElement | null) {
   if (!t.due) t.time = null;
 }
 
+/** What is being dragged: ids are uids, so a saved search, a list or a folder is found by lookup; anything else is a task. */
+const dragKind = (id: string) => S.searches[id] ? 'search' : S.lists[id] ? 'list' : layoutItems().some(it => it.id === id && 'lists' in it) ? 'folder' : 'task';
+
 function handleDrop(z: HTMLElement, after: boolean, id: string) {
   if (z.dataset.drop === 'search') return dropSaved(id, z.dataset.v!, after);
+  const dk = dragKind(id);
+  if (dk === 'list' || dk === 'folder') {
+    const items = layoutItems(), v = z.dataset.v!;
+    saveLayout(dk === 'list' && z.dataset.drop === 'folder' ? moveToFolder(items, id, v) : dropAt(items, id, v, after));
+    return render();
+  }
   const t = S.tasks[id]; if (!t || !guard(t)) return;
   const kind = z.dataset.drop, v = z.dataset.v!;
   if (kind === 'row') {
@@ -84,10 +94,16 @@ function markAt(target: Element | null, y: number): HTMLElement | null {
   lastY = y;
   const z = target?.closest<HTMLElement>('[data-drop]') || null;
   if (z !== marked) clearMark();
-  // Saved searches only reorder among themselves; tasks never drop on them.
-  if (!z || !drag || (z.dataset.drop === 'row' && z.dataset.id === drag.id) || !!S.searches[drag.id] !== (z.dataset.drop === 'search') || (z.dataset.drop === 'search' && z.dataset.v === drag.id)) return null;
+  if (!z || !drag || (z.dataset.drop === 'row' && z.dataset.id === drag.id)) return null;
+  const dk = dragKind(drag.id), dz = z.dataset.drop, v = z.dataset.v;
+  // Saved searches only reorder among themselves; tasks never drop on them or on a folder.
+  // A list or folder only meets list rows and folder headers (not itself or the Inbox); a folder skips rows inside folders.
+  const ok = dk === 'search' ? dz === 'search' && v !== drag.id
+    : dk === 'task' ? dz !== 'search' && dz !== 'folder'
+    : v !== drag.id && v !== inboxId() && (dz === 'folder' || (dz === 'list' && (dk === 'list' || !z.classList.contains('in-folder'))));
+  if (!ok) return null;
   marked = z;
-  if (z.dataset.drop === 'row' || z.dataset.drop === 'search') {
+  if (dz === 'row' || dz === 'search' || (dk !== 'task' && !(dk === 'list' && dz === 'folder'))) {
     const r = z.getBoundingClientRect(), after = y > r.top + r.height / 2;
     z.classList.toggle('drop-after', after); z.classList.toggle('drop-before', !after);
   } else z.classList.add('drop-over');
@@ -130,7 +146,7 @@ function touchMove(e: PointerEvent) {
   d.ghost!.style.transform = `translate(${dx}px,${dy}px)`;
   markAt(document.elementFromPoint(e.clientX, e.clientY), e.clientY);
   // Scroll the list under the finger near the screen edges.
-  const sc = (document.elementFromPoint(e.clientX, e.clientY)?.closest('.content, .tg-scroll, .kanban') as HTMLElement | null);
+  const sc = (document.elementFromPoint(e.clientX, e.clientY)?.closest('.content, .tg-scroll, .kanban, .side-scroll') as HTMLElement | null);
   if (sc) { if (e.clientY < 90) sc.scrollTop -= 10; else if (e.clientY > innerHeight - 90) sc.scrollTop += 10; }
 }
 

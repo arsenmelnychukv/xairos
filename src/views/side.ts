@@ -1,15 +1,17 @@
-import type { List, SavedSearch, Task } from '../types';
+import type { Folder, LayoutItem, List, SavedSearch, Task } from '../types';
 import { $, esc, keepScroll, uid } from '../lib/util';
 import { TODAY, addDays, todayD, ymd } from '../lib/dates';
 import {
-  COLORS, S, allTags, tc, dueOf, allTasks, inboxId, isOwner, isShared, listById, listName, live, me, prefs, saveLocal, savePrefs,
-  savedSearches, searchHits, server, sess, ui, upd, userLists, userName,
+  COLORS, S, allTags, tc, dueOf, allTasks, inboxId, isOwner, isShared, layoutItems, listById, listName, live, me, prefs, saveLayout, saveLocal, savePrefs,
+  savedSearches, searchHits, server, sess, sideTree, ui, upd, userLists, userName,
 } from '../store';
 import { I } from '../ui/icons';
 import { closePop, menu, popover } from '../ui/popover';
+import type { MenuItem } from '../ui/popover';
 import { toast } from '../ui/toast';
 import { shareDialog } from './share';
-import { openSaved, savedMenu } from './saved';
+import { nameDialog, openSaved, savedMenu } from './saved';
+import { deleteFolder, folderOf, moveBy, moveToFolder } from '../lib/sidebar-layout';
 import { makeDraggable } from '../ui/dnd';
 import { go, render } from '../app';
 import wmDark from '../../assets/wordmark.svg';
@@ -38,16 +40,19 @@ export function keyTitle(key: string): string {
   return smart[key] || (key.startsWith('tag:') ? '#' + key.slice(4) : listName(key));
 }
 
+/** The list the panel last opened a folder for, so collapsing a folder around the open list sticks. */
+let lastKey = '';
+
 export function renderSide() { keepScroll($('#side'), 'side', drawSide); }
 
 function drawSide() {
   const side = $('#side');
   // Search shows the panel too, so saved searches can be opened and highlighted there.
-  if (ui.route !== 'tasks' && ui.route !== 'search') { side.style.display = 'none'; return; }
+  if (ui.route !== 'tasks' && ui.route !== 'search') { side.style.display = 'none'; lastKey = ''; return; }
   const onKey = (key: string) => ui.route === 'tasks' && ui.listKey === key;
   side.style.display = '';
   const fa = document.activeElement as HTMLElement | null;
-  const refocus = fa && side.contains(fa) && (fa.dataset.k || fa.dataset.ss) ? { k: fa.dataset.k, ss: fa.dataset.ss } : null;
+  const refocus = fa && side.contains(fa) && (fa.dataset.k || fa.dataset.ss || fa.dataset.folder) ? { k: fa.dataset.k, ss: fa.dataset.ss, f: fa.dataset.folder } : null;
   side.classList.toggle('open', ui.sideOpen);
   $('#scrim').classList.toggle('on', ui.sideOpen);
   const todayIco = I.today.replace('DD', String(todayD().getDate()));
@@ -61,7 +66,18 @@ function drawSide() {
   };
   const lc = prefs.sideClosed.lists, tagsClosed = prefs.sideClosed.tags;
   const anyShared = Object.values(S.lists).some(l => isShared(l) && !l.removed);
-  const listRow = (l: List) => { const n = countFor(l.id); return `<div class="nav-item ${onKey(l.id) ? 'on' : ''}" data-k="${l.id}" data-list="${l.id}" data-drop="list" data-v="${l.id}" ${a11y(l.id, l.name, n, isShared(l) ? ', shared' : '')} aria-keyshortcuts="Shift+F10"><span class="dot" style="background:rgb(${tc(l.color)})"></span><span class="name">${esc(l.name)}</span>${isShared(l) ? `<span class="shared" title="${l.ownerId === me() ? 'Shared' : 'Shared by ' + esc(userName(l.ownerId))}">${I.users}</span>` : ''}<span class="cnt">${n || ''}</span></div>`; };
+  // A link, the palette or a new list landing inside a closed folder opens it (once per list, so the user can still close it).
+  const tree = sideTree();
+  if (ui.route === 'tasks' && ui.listKey !== lastKey) {
+    const fo = tree.find(n => 'folder' in n && n.lists.some(l => l.id === ui.listKey));
+    if (fo && 'folder' in fo && prefs.sideClosed['folder:' + fo.folder.id]) { prefs.sideClosed['folder:' + fo.folder.id] = false; savePrefs(); }
+  }
+  lastKey = ui.route === 'tasks' ? ui.listKey : '';
+  const listRow = (l: List, inFolder = false) => { const n = countFor(l.id); return `<div class="nav-item ${inFolder ? 'in-folder ' : ''}${onKey(l.id) ? 'on' : ''}" data-k="${l.id}" data-list="${l.id}" data-drop="list" data-v="${l.id}" ${a11y(l.id, l.name, n, isShared(l) ? ', shared' : '')} aria-keyshortcuts="Shift+F10"><span class="dot" style="background:rgb(${tc(l.color)})"></span><span class="name">${esc(l.name)}</span>${isShared(l) ? `<span class="shared" title="${l.ownerId === me() ? 'Shared' : 'Shared by ' + esc(userName(l.ownerId))}">${I.users}</span>` : ''}<span class="cnt">${n || ''}</span></div>`; };
+  const folderRow = (f: Folder, lists: List[]) => {
+    const closed = !!prefs.sideClosed['folder:' + f.id];
+    return `<div class="nav-item side-folder ${closed ? 'closed' : ''}" data-folder="${esc(f.id)}" data-drop="folder" data-v="${esc(f.id)}" tabindex="0" role="button" aria-expanded="${!closed}" aria-keyshortcuts="Shift+F10">${I.caret.replace('<svg', '<svg class="fcaret"')}${ico(I.folder)}<span class="name">${esc(f.name)}</span></div>${closed ? '' : lists.map(l => listRow(l, true)).join('')}`;
+  };
   const saved = savedSearches(), sc = prefs.sideClosed.saved;
   const savedRow = (x: SavedSearch) => {
     const on = ui.route === 'search' && ui.saved === x.id && !ui.savedEdited, n = searchHits(x.filter || {}, x.text || '').length;
@@ -73,8 +89,8 @@ function drawSide() {
     ${anyShared ? nav('assigned', ico(I.person), 'Assigned to Me') : ''}
     <div class="side-sep"></div>
     ${savedHtml}
-    <div class="side-head ${lc ? 'closed' : ''}"><span class="caret" data-fold="lists" role="button" tabindex="0" aria-expanded="${!lc}">Lists ${I.caret}</span><button id="add-list" aria-label="Add list">${I.plus}</button></div>
-    ${lc ? '' : userLists().map(listRow).join('')}
+    <div class="side-head ${lc ? 'closed' : ''}"><span class="caret" data-fold="lists" role="button" tabindex="0" aria-expanded="${!lc}">Lists ${I.caret}</span><span class="side-acts"><button id="add-folder" aria-label="Add folder">${I.folder}</button><button id="add-list" aria-label="Add list">${I.plus}</button></span></div>
+    ${lc ? '' : tree.map(n => 'list' in n ? listRow(n.list) : folderRow(n.folder, n.lists)).join('')}
     <div class="side-head ${tagsClosed ? 'closed' : ''}"><span class="caret" data-fold="tags" role="button" tabindex="0" aria-expanded="${!tagsClosed}">Tags ${I.caret}</span></div>
     ${tagsClosed ? '' : (allTags().map(t => nav('tag:' + t, ico(I.tag), t, `data-drop="tag" data-v="${esc(t)}"`)).join('') || '<div class="nav-item" style="color:var(--text-3);cursor:default;font-size:13px">Type #tag when adding tasks</div>')}
     <div class="side-sep"></div>
@@ -87,9 +103,22 @@ function drawSide() {
       else if (el.dataset.list && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); listMenu(el, el.dataset.list); }
     };
   });
-  side.querySelectorAll<HTMLElement>('[data-list]').forEach(el => el.oncontextmenu = e => { e.preventDefault(); listMenu(el, el.dataset.list!); });
+  side.querySelectorAll<HTMLElement>('[data-list]').forEach(el => {
+    el.oncontextmenu = e => { e.preventDefault(); listMenu(el, el.dataset.list!); };
+    makeDraggable(el, el.dataset.list!, () => listMenu(el, el.dataset.list!));
+  });
+  side.querySelectorAll<HTMLElement>('[data-folder]').forEach(el => {
+    const id = el.dataset.folder!;
+    el.onclick = () => { const k = 'folder:' + id; prefs.sideClosed[k] = !prefs.sideClosed[k]; savePrefs(); renderSide(); };
+    el.oncontextmenu = e => { e.preventDefault(); folderMenu(el, id); };
+    el.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
+      else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); folderMenu(el, id); }
+    };
+    makeDraggable(el, id, () => folderMenu(el, id));
+  });
   // Opening an item re-renders the panel; keep keyboard focus on the same item.
-  if (refocus && (ui.sideOpen || innerWidth > 760)) side.querySelector<HTMLElement>(`[data-k="${CSS.escape(refocus.k || '')}"], [data-ss="${CSS.escape(refocus.ss || '')}"]`)?.focus({ preventScroll: true });
+  if (refocus && (ui.sideOpen || innerWidth > 760)) side.querySelector<HTMLElement>(`[data-k="${CSS.escape(refocus.k || '')}"], [data-ss="${CSS.escape(refocus.ss || '')}"], [data-folder="${CSS.escape(refocus.f || '')}"]`)?.focus({ preventScroll: true });
   side.querySelectorAll<HTMLElement>('[data-ss]').forEach(el => {
     const id = el.dataset.ss!;
     el.onclick = () => openSaved(id);
@@ -103,6 +132,7 @@ function drawSide() {
   side.querySelectorAll<HTMLElement>('[data-fold]').forEach(el => el.onclick = () => { const k = el.dataset.fold!; prefs.sideClosed[k] = !prefs.sideClosed[k]; savePrefs(); renderSide(); side.querySelector<HTMLElement>(`[data-fold="${k}"][tabindex]`)?.focus(); });
   side.querySelectorAll<HTMLElement>('[data-fold][tabindex]').forEach(el => el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } });
   $('#add-list').onclick = e => listDialog(e.currentTarget as Element);
+  $('#add-folder').onclick = e => nameDialog(e.currentTarget as Element, 'Add folder', '', name => { saveLayout([...layoutItems(), { id: uid(), name, lists: [] }]); render(); });
 }
 
 export function initSide() { $('#scrim').onclick = () => { ui.sideOpen = false; renderSide(); }; }
@@ -125,9 +155,42 @@ function listDialog(anchor: Element, list?: List) {
   inp.onkeydown = e => { if (e.key === 'Enter') ok(); };
 }
 
+const focusRow = (id: string) => document.querySelector<HTMLElement>(`#side [data-list="${CSS.escape(id)}"], #side [data-folder="${CSS.escape(id)}"]`)?.focus();
+/** Write a new layout, redraw, and put focus back on the moved row. */
+const place = (id: string, next: LayoutItem[]) => { saveLayout(next); render(); focusRow(id); };
+
+/** Move up and Move down inside the row's own container, each hidden at its end. */
+function moveItems(id: string): MenuItem[] {
+  const items = layoutItems(), f = folderOf(items, id);
+  const ids = f ? (items.find(x => x.id === f) as Folder).lists : items.map(x => x.id), i = ids.indexOf(id);
+  return [
+    ...(i > 0 ? [['Move up', () => place(id, moveBy(items, id, -1))] as MenuItem] : []),
+    ...(i >= 0 && i < ids.length - 1 ? [['Move down', () => place(id, moveBy(items, id, 1))] as MenuItem] : []),
+  ];
+}
+
+/** "Move to folder…": a second menu of the other folders, plus "No folder" when the list is in one. */
+function folderItems(anchor: Element, id: string): MenuItem[] {
+  const items = layoutItems(), cur = folderOf(items, id);
+  const to: MenuItem[] = [
+    ...items.filter((x): x is Folder => 'lists' in x && x.id !== cur).map(f => [f.name, () => { prefs.sideClosed['folder:' + f.id] = false; savePrefs(); place(id, moveToFolder(items, id, f.id)); }] as MenuItem),
+    ...(cur ? [['No folder', () => place(id, moveToFolder(items, id, null))] as MenuItem] : []),
+  ];
+  return to.length ? [['Move to folder…', () => menu(anchor, to)]] : [];
+}
+
+function folderMenu(anchor: Element, id: string) {
+  const items = layoutItems(), f = items.find((x): x is Folder => x.id === id && 'lists' in x); if (!f) return;
+  menu(anchor, [
+    ['Rename…', () => nameDialog(anchor, 'Rename folder', f.name, name => { saveLayout(layoutItems().map(x => x.id === id && 'lists' in x ? { ...x, name } : x)); render(); focusRow(id); })],
+    ...moveItems(id),
+    ['Delete folder', () => { saveLayout(deleteFolder(items, id)); render(); toast(`Deleted folder “${f.name}”`, () => { saveLayout(items); render(); }); }],
+  ]);
+}
+
 function listMenu(anchor: Element, id: string) {
   const l = listById(id); if (!l) return;
-  if (!isOwner(id)) return menu(anchor, [['Share details…', () => shareDialog(anchor, id)], ['Leave list', async () => {
+  if (!isOwner(id)) return menu(anchor, [['Share details…', () => shareDialog(anchor, id)], ...moveItems(id), ...folderItems(anchor, id), ['Leave list', async () => {
     try {
       await server.leaveList(sess().token, id);
       delete S.lists[id];
@@ -137,7 +200,7 @@ function listMenu(anchor: Element, id: string) {
       toast(`Left “${l.name}”`);
     } catch (e) { toast((e as Error).message); }
   }]]);
-  menu(anchor, [['Edit', () => listDialog(anchor, l)], ['Share…', () => shareDialog(anchor, id)], ['Delete', () => {
+  menu(anchor, [['Edit', () => listDialog(anchor, l)], ['Share…', () => shareDialog(anchor, id)], ...moveItems(id), ...folderItems(anchor, id), ['Delete', () => {
     if (!confirm(`Delete list “${l.name}” and its tasks${isShared(l) ? ' for everyone it is shared with' : ''}?`)) return;
     for (const t of Object.values(S.tasks)) if (t.listId === id) { delete S.tasks[t.id]; delete S.dirty.tasks[t.id]; }
     upd('lists', { ...l, removed: true });

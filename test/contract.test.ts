@@ -3,10 +3,10 @@
  * the in-browser LocalServer and the real PocketBase hooks.
  */
 import { beforeEach, describe, expect, inject, it } from 'vitest';
-import { LocalServer } from '../src/server/local';
+import { LocalServer, SRV_KEY } from '../src/server/local';
 import { PocketBaseServer } from '../src/server/pocketbase';
 import type { ServerAdapter } from '../src/server/adapter';
-import type { List, Session, Task } from '../src/types';
+import type { Layout, List, Session, Task } from '../src/types';
 import { randHex } from '../src/lib/util';
 import { applyPull, clearSent, collectChanges, emptyDb, markDirty } from '../src/sync/merge';
 
@@ -322,6 +322,39 @@ describe.each(backends)('%s contract', (_name, make, purge, habitApi, browser) =
     d2.dirty.searches = {};
     applyPull(d2, p);
     expect(d2.searches[s1]).toBeUndefined();
+  });
+
+  it('layouts: private, one record per user, newest whole array wins', async () => {
+    const la = 'layout-' + a.user.id, lb = 'layout-' + b.user.id, L1 = ids('L1'), L2 = ids('L2');
+    // Bob sees nothing yet; before Ann has a layout he cannot claim her id, but his own is fine.
+    expect((await srv.pull(b.token, 0)).layouts).toEqual([]);
+    expect((await srv.push(b.token, { layouts: [{ id: la, items: [{ id: L2 }], mtime: 9e12 }] })).id2error).toEqual({ [la]: 'NO_PERMISSION' });
+    expect((await srv.push(b.token, { layouts: [{ id: lb, items: [{ id: L1 }], mtime: 1 }] })).id2error).toEqual({});
+    // Device 1 creates Ann's layout; device 2 pulls it with its owner set.
+    const d1 = emptyDb(), d2 = emptyDb();
+    markDirty(d1, 'layouts', { id: la, items: [{ id: L1 }, { id: L2 }] } as Layout, 1000);
+    expect((await srv.push(a.token, collectChanges(d1).changes)).id2error).toEqual({});
+    d1.dirty.layouts = {};
+    const first = await srv.pull(a.token, 0);
+    applyPull(d1, structuredClone(first));
+    applyPull(d2, first);
+    expect(d2.layouts[la]).toMatchObject({ ownerId: a.user.id, items: [{ id: L1 }, { id: L2 }] });
+
+    // Offline edits on both devices: the later stamp wins the whole array.
+    const x1 = d1.layouts[la]!; x1.items = [{ id: L2 }, { id: L1 }]; markDirty(d1, 'layouts', x1, 2000);
+    const x2 = d2.layouts[la]!; x2.items = [{ id: L1 }]; markDirty(d2, 'layouts', x2, 3000);
+    await srv.push(a.token, collectChanges(d1).changes);
+    await srv.push(a.token, collectChanges(d2).changes);
+    expect((await srv.pull(a.token, 0)).layouts.find(l => l.id === la)).toMatchObject({ items: [{ id: L1 }] });
+
+    // Bob's pull holds only his own layout, and he cannot touch Ann's now.
+    expect((await srv.pull(b.token, 0)).layouts.map(l => l.id)).toEqual([lb]);
+    expect((await srv.push(b.token, { layouts: [{ id: la, items: [], mtime: 9e12 }] })).id2error).toEqual({ [la]: 'NO_PERMISSION' });
+
+    // Account deletion erases Ann's layout. PocketBase: test/pb-setup.ts keeps its superuser
+    // credentials private, so only LocalServer is checked here (the PocketBase delete filter is not asserted here).
+    await srv.deleteAccount(a.token, pw);
+    if (srv instanceof LocalServer) expect(Object.keys(JSON.parse(localStorage.getItem(SRV_KEY)!).layouts)).not.toContain(la);
   });
 
   it('Trash keeps a task 30 days, then deletes it for good', async () => {

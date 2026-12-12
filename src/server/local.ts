@@ -4,7 +4,7 @@
  * Every tab of this origin talks to the same "server"; BroadcastChannel
  * plays the role of the WebSocket push ("needSync").
  */
-import type { Changes, Entity, EntityType, FocusRecord, Habit, List, PullResult, PushResult, SavedSearch, Session, SyncError, Task, User } from '../types';
+import type { Changes, Entity, EntityType, FocusRecord, Habit, Layout, List, PullResult, PushResult, SavedSearch, Session, SyncError, Task, User } from '../types';
 import type { ServerAdapter } from './adapter';
 import { apiErr, clone, lsGet, lsSet, randHex, sleep, uid } from '../lib/util';
 import { mergeEntity, seedStamps } from '../sync/fields';
@@ -26,6 +26,7 @@ interface ServerDb {
   habits: Record<string, Owned<Habit>>;
   focus: Record<string, Owned<FocusRecord>>;
   searches: Record<string, Owned<SavedSearch>>;
+  layouts: Record<string, Owned<Layout>>;
   revoked: Record<string, { listId: string; seq: number }[]>;
 }
 
@@ -44,8 +45,8 @@ function stampServer(type: EntityType, e: Entity, fields: string[]) {
   for (const f of fields) e.fm[f] = at;
 }
 /** Types only their owner can read or write. */
-const PRIVATE = ['habits', 'focus', 'searches'] as const;
-type Private = Habit | FocusRecord | SavedSearch;
+const PRIVATE = ['habits', 'focus', 'searches', 'layouts'] as const;
+type Private = Habit | FocusRecord | SavedSearch | Layout;
 const pubUser = (u: StoredUser | undefined): User | null => (u ? { id: u.id, name: u.name, email: u.email } : null);
 
 /**
@@ -77,8 +78,9 @@ export class LocalServer implements ServerAdapter {
     this.chan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('xairos-push') : null;
   }
   private db(): ServerDb {
-    const d = lsGet<ServerDb>(SRV_KEY) || { seq: 0, users: {}, sessions: {}, lists: {}, tasks: {}, habits: {}, focus: {}, searches: {}, revoked: {} };
+    const d = lsGet<ServerDb>(SRV_KEY) || { seq: 0, users: {}, sessions: {}, lists: {}, tasks: {}, habits: {}, focus: {}, searches: {}, layouts: {}, revoked: {} };
     d.searches ||= {}; // a db saved before saved searches
+    d.layouts ||= {};
     return d;
   }
   private save(d: ServerDb) { lsSet(SRV_KEY, d); }
@@ -198,7 +200,7 @@ export class LocalServer implements ServerAdapter {
   async pull(token: string, cp: number): Promise<PullResult> {
     await this.lat(); this.purgeTrash(); const d = this.db(); const me = this.auth(d, token);
     const vis = new Set(Object.values(d.lists).filter(l => this.canRead(l, me)).map(l => l.id));
-    const out: PullResult = { checkpoint: d.seq, lists: [], tasks: [], habits: [], focus: [], searches: [], users: [], revoked: [] };
+    const out: PullResult = { checkpoint: d.seq, lists: [], tasks: [], habits: [], focus: [], searches: [], layouts: [], users: [], revoked: [] };
     for (const l of Object.values(d.lists)) {
       if (l.seq > cp && (vis.has(l.id) || (l.removed && (l.ownerId === me || (l.members || {})[me])))) out.lists.push(l);
     }
@@ -253,6 +255,8 @@ export class LocalServer implements ServerAdapter {
     for (const type of PRIVATE) {
       const table = d[type] as Record<string, Owned<Private>>;
       for (const inc of (ch[type] || []) as Private[]) {
+        // One record per user: another user cannot claim this id first.
+        if (type === 'layouts' && inc.id !== 'layout-' + me) { id2error[inc.id] = 'NO_PERMISSION'; continue; }
         const ex = table[inc.id];
         if (ex && ex.ownerId !== me) { id2error[inc.id] = 'NO_PERMISSION'; continue; }
         const x = ex ? mergeEntity(type, ex as Private, inc) : inc;

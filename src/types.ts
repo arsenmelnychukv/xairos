@@ -133,12 +133,27 @@ export interface SavedSearch extends Entity {
   ownerId?: string;
 }
 
+/** A folder in the side panel: a name and its list ids, in order. One level only. */
+export interface Folder { id: string; name: string; lists: string[] }
+/** A top-level side panel item: a list (by id) or a folder (an item with `lists`). */
+export type LayoutItem = { id: string } | Folder;
+
+/**
+ * A user's side panel order and folders. One record per user, id
+ * `layout-<userId>`, private. `items` is one field on purpose: a merge takes
+ * the newest whole array, so a list is never in two folders.
+ */
+export interface Layout extends Entity {
+  items: LayoutItem[];
+  ownerId?: string;
+}
+
 export interface User { id: string; name: string; email: string }
 export interface Session { token: string; user: User }
 
-export const TYPES = ['lists', 'tasks', 'habits', 'focus', 'searches'] as const;
+export const TYPES = ['lists', 'tasks', 'habits', 'focus', 'searches', 'layouts'] as const;
 export type EntityType = (typeof TYPES)[number];
-export interface EntityMap { lists: List; tasks: Task; habits: Habit; focus: FocusRecord; searches: SavedSearch }
+export interface EntityMap { lists: List; tasks: Task; habits: Habit; focus: FocusRecord; searches: SavedSearch; layouts: Layout }
 
 /** Dirty entities pushed to the server. */
 export type Changes = { [K in EntityType]: EntityMap[K][] };
@@ -160,6 +175,7 @@ export interface ClientDb {
   habits: Record<string, Habit>;
   focus: Record<string, FocusRecord>;
   searches: Record<string, SavedSearch>;
+  layouts: Record<string, Layout>;
   users: Record<string, User>;
   checkpoint: number;
   /** id -> mtime at the moment it was marked dirty. */
